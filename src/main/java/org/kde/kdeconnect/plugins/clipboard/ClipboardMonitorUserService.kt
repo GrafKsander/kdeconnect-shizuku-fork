@@ -231,7 +231,10 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
         val uri = item.uri ?: return
         val mimeTypes = (0 until clip.description.mimeTypeCount)
             .joinToString(",") { index -> clip.description.getMimeType(index) }
-        val mimeType = clip.description.getMimeType(0)
+        val mimeType = (0 until clip.description.mimeTypeCount)
+            .map { clip.description.getMimeType(it) }
+            .firstOrNull { it.startsWith("image/", ignoreCase = true) }
+            ?: clip.description.getMimeType(0)
         val stamp = clipStamp(clip)
         Log.i(
             TAG,
