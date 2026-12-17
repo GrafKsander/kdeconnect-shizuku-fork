@@ -2,6 +2,7 @@ package org.kde.kdeconnect.plugins.clipboard
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Context
 import android.os.IBinder
 import android.util.Log
 import org.kde.kdeconnect_tp.BuildConfig
@@ -12,8 +13,10 @@ import java.util.Date
 import java.util.Locale
 
 class ClipboardMonitorUserService @JvmOverloads constructor(
-    @Suppress("UNUSED_PARAMETER") context: android.content.Context? = null
+    context: Context? = null
 ) : IClipboardMonitorService.Stub() {
+
+    private val serviceContext: Context? = context
 
     @Volatile
     private var callback: IClipboardMonitorCallback? = null
@@ -176,6 +179,7 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
                 val args = buildArgsFor(method.parameterTypes, pkg) ?: continue
                 try {
                     val clip = method.invoke(clipboard, *args) as? ClipData ?: continue
+                    diagnoseClip(clip, pkg)
                     val text = clipToText(clip) ?: continue
                     Log.d(
                         TAG,
@@ -188,6 +192,44 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
         }
 
         return null
+    }
+
+    private fun diagnoseClip(clip: ClipData, packageName: String) {
+        if (clip.itemCount <= 0) return
+        val item = clip.getItemAt(0)
+        val uri = item.uri ?: return
+        val mimeTypes = (0 until clip.description.mimeTypeCount)
+            .joinToString(",") { index -> clip.description.getMimeType(index) }
+        val mimeType = clip.description.getMimeType(0)
+        Log.i(TAG, "IMAGE_DIAG source=shizuku-service package=$packageName uid=${android.os.Process.myUid()} scheme=${uri.scheme} authority=${uri.authority} mimeTypes=$mimeTypes")
+        try {
+            val resolver = serviceContext?.contentResolver
+            if (resolver == null) {
+                Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=no_context_resolver")
+            } else {
+                resolver.openInputStream(uri).use { stream ->
+                    if (stream == null) {
+                        Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=null")
+                    } else {
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (total < 65536) {
+                            val count = stream.read(buffer, 0, minOf(buffer.size, 65536 - total))
+                            if (count <= 0) break
+                            total += count
+                        }
+                        Log.i(TAG, "IMAGE_DIAG source=shizuku-service openResult=success bytesRead=$total limit=65536")
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=failure error=${t.javaClass.simpleName}")
+        }
+        try {
+            callback?.onClipboardUriObserved(uri.toString(), mimeType, packageName)
+        } catch (t: Throwable) {
+            Log.w(TAG, "IMAGE_DIAG callbackFailure error=${t.javaClass.simpleName}")
+        }
     }
 
     private fun isSensitive(clip: ClipData): Boolean {
