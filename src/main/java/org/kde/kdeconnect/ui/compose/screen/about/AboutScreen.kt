@@ -373,7 +373,8 @@ private fun AboutScreenPreview() {
                 onSourceCodeClicked = {},
                 onLicensesClicked = {},
                 onAboutKdeClicked = {},
-                onWebsiteClicked = {}
+                onWebsiteClicked = {},
+                onExportDiagnosticLog = {}
             )
         }
     }
