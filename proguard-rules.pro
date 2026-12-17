@@ -28,3 +28,19 @@
 # R8 optimization breaks PduPersister, causing SMSPlugin.onCreate() to crash.
 -keep class com.google.android.mms.** {*;}
 
+
+
+# Shizuku clipboard image reader resolves these hidden API compatibility methods by reflection.
+-keep class rikka.hidden.compat.ActivityManagerApis {
+    public static android.content.IContentProvider getContentProviderExternal(java.lang.String, int, android.os.IBinder, java.lang.String);
+    public static void removeContentProviderExternal(java.lang.String, android.os.IBinder);
+}
+-dontwarn android.app.ActivityManagerNative
+-dontwarn android.app.ActivityTaskManager$RootTaskInfo
+-dontwarn android.app.ContentProviderHolder
+-dontwarn android.app.IActivityManager$ContentProviderHolder
+-dontwarn android.app.IActivityManager$Stub
+-dontwarn android.app.IActivityManager
+-dontwarn android.app.IApplicationThread
+-dontwarn android.content.IContentProvider
+-dontwarn android.os.ServiceManager
