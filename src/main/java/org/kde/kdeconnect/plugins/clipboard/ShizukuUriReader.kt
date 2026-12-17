@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import java.io.FileOutputStream
 import java.lang.reflect.InvocationTargetException
 
 /**
@@ -99,7 +98,7 @@ internal object ShizukuUriReader {
             descriptor.use { asset ->
                 if (asset.length > MAX_IMAGE_BYTES) return "limit_exceeded"
                 asset.createInputStream().use { input ->
-                    FileOutputStream(destination.fileDescriptor).use { output ->
+                    ParcelFileDescriptor.AutoCloseOutputStream(destination).use { output ->
                         val buffer = ByteArray(64 * 1024)
                         var copied = 0L
                         while (true) {
