@@ -39,6 +39,7 @@ swiperefreshlayout = "1.2.0"
 uiToolingPreview = "1.12.1"
 univocityParsers = "2.9.1"
 shizuku = "13.1.5"
+shizukuHidden = "4.4.0"
 
 [libraries]
 android-desugarJdkLibsNio = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "androidDesugarJdkLibs" }
@@ -90,6 +91,8 @@ slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 slf4j-handroid = { module = "com.gitlab.mvysny.slf4j:slf4j-handroid", version.ref = "slf4j-handroid" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+shizuku-hidden-compat = { module = "dev.rikka.hidden:compat", version.ref = "shizukuHidden" }
+shizuku-hidden-stub = { module = "dev.rikka.hidden:stub", version.ref = "shizukuHidden" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
