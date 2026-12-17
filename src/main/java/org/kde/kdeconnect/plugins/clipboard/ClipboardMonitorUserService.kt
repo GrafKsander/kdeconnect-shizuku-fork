@@ -201,15 +201,18 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
         val mimeTypes = (0 until clip.description.mimeTypeCount)
             .joinToString(",") { index -> clip.description.getMimeType(index) }
         val mimeType = clip.description.getMimeType(0)
-        Log.i(TAG, "IMAGE_DIAG source=shizuku-service package=$packageName uid=${android.os.Process.myUid()} scheme=${uri.scheme} authority=${uri.authority} mimeTypes=$mimeTypes")
+        val uid = android.os.Process.myUid()
+        Log.i(TAG, "IMAGE_DIAG source=shizuku-service package=$packageName uid=$uid scheme=${uri.scheme} authority=${uri.authority} mimeTypes=$mimeTypes")
+
+        var openResult = "no_context_resolver"
+        var bytesRead = 0L
+        var errorType: String? = null
         try {
             val resolver = serviceContext?.contentResolver
-            if (resolver == null) {
-                Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=no_context_resolver")
-            } else {
+            if (resolver != null) {
                 resolver.openInputStream(uri).use { stream ->
                     if (stream == null) {
-                        Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=null")
+                        openResult = "null"
                     } else {
                         val buffer = ByteArray(8192)
                         var total = 0
@@ -218,15 +221,18 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
                             if (count <= 0) break
                             total += count
                         }
-                        Log.i(TAG, "IMAGE_DIAG source=shizuku-service openResult=success bytesRead=$total limit=65536")
+                        bytesRead = total.toLong()
+                        openResult = "success"
                     }
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "IMAGE_DIAG source=shizuku-service openResult=failure error=${t.javaClass.simpleName}")
+            openResult = "failure"
+            errorType = t.javaClass.simpleName
         }
+        Log.i(TAG, "IMAGE_DIAG source=shizuku-service openResult=$openResult bytesRead=$bytesRead error=${errorType ?: "none"}")
         try {
-            callback?.onClipboardUriObserved(uri.toString(), mimeType, packageName)
+            callback?.onClipboardUriObserved(uri.toString(), mimeType, packageName, openResult, bytesRead, errorType)
         } catch (t: Throwable) {
             Log.w(TAG, "IMAGE_DIAG callbackFailure error=${t.javaClass.simpleName}")
         }
