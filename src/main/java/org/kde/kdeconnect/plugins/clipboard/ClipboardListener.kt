@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -29,6 +30,8 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.io.File
+import java.util.concurrent.Executors
 
 class ClipboardListener {
     enum class ClipboardContentType {
@@ -52,6 +55,9 @@ class ClipboardListener {
 
     private lateinit var cm: ClipboardManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val imageCopyWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "kdeconnect-clipboard-image-copy").apply { isDaemon = true }
+    }
 
     @Volatile
     private var shizukuBindingInFlight = false
@@ -66,6 +72,9 @@ class ClipboardListener {
     private var shizukuService: IClipboardMonitorService? = null
 
     @Volatile
+    private var shizukuReconnectBackoffMs = 1000L
+
+    @Volatile
     private var readLogsWorker: Thread? = null
 
     @Volatile
@@ -78,20 +87,14 @@ class ClipboardListener {
             packageName: String?,
             openResult: String?,
             bytesRead: Long,
-            errorType: String?
+            errorType: String?,
+            clipStamp: String?
         ) {
-            if (uri.isNullOrBlank()) return
+            if (uri.isNullOrBlank() || clipStamp.isNullOrBlank()) return
             mainHandler.post {
-                imageDiag("IMAGE_DIAG source=shizuku-service package=$packageName openResult=${openResult ?: "unknown"} bytesRead=$bytesRead error=${errorType ?: "none"}")
-                diagnoseUri("shizuku-to-app", Uri.parse(uri), mimeType, packageName)
-                // URI grants are not transferred with the URI string over Binder.
-                // Bring the app to the foreground so Android can grant clipboard access
-                // to this process, then re-read the original ClipData there.
-                try {
-                    context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
-                    imageDiag("IMAGE_DIAG source=shizuku-to-app foregroundActivity=launched")
-                } catch (t: Throwable) {
-                    imageDiag("IMAGE_DIAG source=shizuku-to-app foregroundActivity=failed error=${t.javaClass.simpleName}", warning = true)
+                imageDiag("IMAGE_DIAG source=shizuku-service package=$packageName status=${openResult ?: "queued"}")
+                imageCopyWorker.execute {
+                    copyClipboardImageFromShizuku(clipStamp, mimeType)
                 }
             }
         }
@@ -123,32 +126,83 @@ class ClipboardListener {
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         shizukuBinderReceived = true
+        shizukuReconnectBackoffMs = 1000L
+        mainHandler.removeCallbacks(shizukuReconnectRunnable)
         Log.d(TAG, "Shizuku binder received")
         ensureClipboardMonitor()
     }
 
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        mainHandler.removeCallbacks(shizukuBindWatchdog)
+        mainHandler.removeCallbacks(shizukuReconnectRunnable)
+        shizukuBinderReceived = false
+        shizukuService = null
+        shizukuBindingInFlight = false
+        shizukuPermissionRequestInFlight = false
+        shizukuReconnectBackoffMs = 1000L
+        Log.w(TAG, "Shizuku binder died; waiting for binder recovery")
+    }
+
+    private val shizukuBindWatchdog = Runnable {
+        if (shizukuBindingInFlight && shizukuService == null) {
+            Log.w(TAG, "Shizuku UserService bind timed out; unbinding and scheduling retry")
+            shizukuBindingInFlight = false
+            try {
+                Shizuku.unbindUserService(userServiceArgs(), userServiceConnection, true)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Timed-out UserService unbind failed", t)
+            }
+            scheduleShizukuReconnect()
+        }
+    }
+
+    private val shizukuReconnectRunnable = Runnable {
+        if (shizukuService == null && !shizukuBindingInFlight) {
+            if (isShizukuAvailableAndAuthorized()) {
+                startShizukuClipboardMonitor()
+            } else {
+                ensureClipboardMonitor()
+            }
+        }
+    }
+
+    private fun scheduleShizukuReconnect() {
+        if (!shizukuBinderReceived || !isShizukuAvailable()) return
+        mainHandler.removeCallbacks(shizukuReconnectRunnable)
+        val delay = shizukuReconnectBackoffMs
+        shizukuReconnectBackoffMs = (shizukuReconnectBackoffMs * 2L).coerceAtMost(30_000L)
+        Log.i(TAG, "Scheduling Shizuku UserService reconnect in ${delay}ms")
+        mainHandler.postDelayed(shizukuReconnectRunnable, delay)
+    }
+
     private val userServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            mainHandler.removeCallbacks(shizukuBindWatchdog)
             Log.d(TAG, "Shizuku user service connected: $name")
             shizukuBindingInFlight = false
 
             try {
                 val remote = IClipboardMonitorService.Stub.asInterface(service)
+                    ?: throw IllegalStateException("Shizuku returned a null service")
                 shizukuService = remote
-                remote?.start(privilegedCallback)
+                remote.start(privilegedCallback)
+                shizukuReconnectBackoffMs = 1000L
+                mainHandler.removeCallbacks(shizukuReconnectRunnable)
                 Log.d(TAG, "Requested remote clipboard monitor start")
                 stopReadLogsListener()
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed starting Shizuku clipboard monitor", t)
                 shizukuService = null
+                scheduleShizukuReconnect()
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            mainHandler.removeCallbacks(shizukuBindWatchdog)
             Log.d(TAG, "Shizuku user service disconnected: $name")
             shizukuService = null
             shizukuBindingInFlight = false
-            ensureClipboardMonitor()
+            scheduleShizukuReconnect()
         }
     }
 
@@ -161,7 +215,8 @@ class ClipboardListener {
         }
         try {
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
-            Log.d(TAG, "Registered Shizuku binder listener")
+            Shizuku.addBinderDeadListener(binderDeadListener)
+            Log.d(TAG, "Registered Shizuku binder listeners")
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to register Shizuku binder listener", t)
         }
@@ -346,9 +401,9 @@ class ClipboardListener {
             ComponentName(context, ClipboardMonitorUserService::class.java)
         )
             .daemon(false)
-            .tag("clipboard_monitor_v5")
-            .processNameSuffix("clipboard_monitor_v5")
-            .version(5)
+            .tag("clipboard_monitor_v6")
+            .processNameSuffix("clipboard_monitor_v6")
+            .version(6)
             .debuggable(BuildConfig.DEBUG)
     }
 
@@ -360,12 +415,16 @@ class ClipboardListener {
 
         shizukuBindingInFlight = true
         Log.d(TAG, "Binding Shizuku user service")
+        mainHandler.removeCallbacks(shizukuBindWatchdog)
+        mainHandler.postDelayed(shizukuBindWatchdog, 10_000L)
 
         try {
             Shizuku.bindUserService(userServiceArgs(), userServiceConnection)
         } catch (t: Throwable) {
+            mainHandler.removeCallbacks(shizukuBindWatchdog)
             shizukuBindingInFlight = false
             Log.w(TAG, "Shizuku.bindUserService failed", t)
+            scheduleShizukuReconnect()
         }
     }
 
@@ -393,6 +452,45 @@ class ClipboardListener {
             }
         } catch (_: Exception) {
             // probably clipboard was not text or access was denied
+        }
+    }
+
+    private fun copyClipboardImageFromShizuku(clipStamp: String, mimeType: String?) {
+        val remote = shizukuService ?: run {
+            imageDiag("IMAGE_DIAG source=image-copy result=service_unavailable", warning = true)
+            return
+        }
+        val directory = File(context.cacheDir, "clipboard-images")
+        val extension = when (mimeType?.lowercase(Locale.ROOT)) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/gif" -> "gif"
+            else -> "jpg"
+        }
+        val target = File(directory, "clipboard-${System.currentTimeMillis()}.$extension")
+        try {
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("Cannot create clipboard image cache")
+            }
+            directory.listFiles()?.filter { it.isFile && System.currentTimeMillis() - it.lastModified() > 86_400_000L }
+                ?.forEach { it.delete() }
+            val result = ParcelFileDescriptor.open(
+                target,
+                ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE or
+                    ParcelFileDescriptor.MODE_WRITE_ONLY
+            ).use { descriptor ->
+                remote.copyClipboardImageToFile(descriptor, clipStamp)
+            }
+            if (result == "ok" && target.exists() && target.length() > 0L) {
+                imageDiag("IMAGE_DIAG source=image-copy result=success bytesRead=${target.length()} file=${target.name}")
+            } else {
+                imageDiag("IMAGE_DIAG source=image-copy result=$result bytesRead=${target.length()}", warning = true)
+                target.delete()
+            }
+        } catch (t: Throwable) {
+            target.delete()
+            imageDiag("IMAGE_DIAG source=image-copy result=failure error=${t.javaClass.simpleName}", warning = true)
         }
     }
 
