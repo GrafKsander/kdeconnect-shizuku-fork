@@ -267,6 +267,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    implementation(libs.shizuku.hidden.compat)
+    compileOnly(libs.shizuku.hidden.stub)
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
