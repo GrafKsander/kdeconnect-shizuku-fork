@@ -143,7 +143,7 @@ class ClipboardListener {
         Log.w(TAG, "Shizuku binder died; waiting for binder recovery")
     }
 
-    private val shizukuBindWatchdog = Runnable {
+    private val shizukuBindWatchdog: Runnable = Runnable {
         if (shizukuBindingInFlight && shizukuService == null) {
             Log.w(TAG, "Shizuku UserService bind timed out; unbinding and scheduling retry")
             shizukuBindingInFlight = false
@@ -175,7 +175,7 @@ class ClipboardListener {
         mainHandler.postDelayed(shizukuReconnectRunnable, delay)
     }
 
-    private val userServiceConnection = object : ServiceConnection {
+    private val userServiceConnection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             mainHandler.removeCallbacks(shizukuBindWatchdog)
             Log.d(TAG, "Shizuku user service connected: $name")
