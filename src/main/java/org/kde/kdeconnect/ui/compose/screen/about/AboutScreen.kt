@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
+import org.kde.kdeconnect_tp.BuildConfig
 import org.kde.kdeconnect.ui.about.AboutData
 import org.kde.kdeconnect.ui.about.AboutPerson
 import org.kde.kdeconnect.ui.about.applicationAboutData
@@ -66,7 +67,8 @@ fun AboutScreen(
     onSourceCodeClicked: () -> Unit,
     onLicensesClicked: () -> Unit,
     onAboutKdeClicked: () -> Unit,
-    onWebsiteClicked: () -> Unit
+    onWebsiteClicked: () -> Unit,
+    onExportDiagnosticLog: () -> Unit
 ) {
     val bottomPadding = safeDrawingBottomPadding()
 
@@ -85,6 +87,21 @@ fun AboutScreen(
                 aboutData = aboutData,
                 onEasterEggTriggered = onEasterEggTriggered
             )
+        }
+
+        if (BuildConfig.DEBUG) {
+            item {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onExportDiagnosticLog
+                ) {
+                    Text(
+                        text = stringResource(R.string.save_clipboard_diagnostic_log),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
         }
 
         item {
