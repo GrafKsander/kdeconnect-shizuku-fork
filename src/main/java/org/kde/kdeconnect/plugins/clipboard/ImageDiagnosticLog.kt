@@ -27,7 +27,7 @@ object ImageDiagnosticLog {
                 }
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
                 context.applicationContext.openFileOutput(FILE_NAME, Context.MODE_APPEND).bufferedWriter().use {
-                    it.append(timestamp).append(" ").append(message).newLine()
+                    it.append(timestamp).append(" ").append(message).append('\n')
                 }
             } catch (_: Exception) {
                 // Diagnostics must never interfere with clipboard monitoring.
