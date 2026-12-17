@@ -472,7 +472,9 @@ class ClipboardListener {
             if (!directory.exists() && !directory.mkdirs()) {
                 throw IllegalStateException("Cannot create clipboard image cache")
             }
-            directory.listFiles()?.filter { it.isFile && System.currentTimeMillis() - it.lastModified() > 86_400_000L }
+            directory.listFiles()?.filter { it.isFile }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(10)
                 ?.forEach { it.delete() }
             val result = ParcelFileDescriptor.open(
                 target,
