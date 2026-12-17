@@ -2,6 +2,9 @@ name: Clipboard image diagnostics
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - apk-build
 
 permissions:
   contents: read
@@ -10,8 +13,10 @@ jobs:
   build-diagnostic-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout development source
         uses: actions/checkout@v4
+        with:
+          ref: development
 
       - name: Set up Java
         uses: actions/setup-java@v4
