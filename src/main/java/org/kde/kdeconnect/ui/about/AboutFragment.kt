@@ -11,11 +11,13 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
+import org.kde.kdeconnect.plugins.clipboard.ImageDiagnosticLog
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect.ui.compose.screen.about.AboutScreen
 import org.kde.kdeconnect_tp.R
@@ -26,6 +28,21 @@ class AboutFragment : Fragment() {
     }
 
     private lateinit var aboutData: AboutData
+
+    private val exportDiagnosticLog = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                requireContext().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    val log = ImageDiagnosticLog.read(requireContext())
+                    it.write(if (log.isBlank()) "No clipboard image diagnostics recorded yet.\n" else log)
+                }
+            } catch (_: Exception) {
+                // The system document provider may reject or lose access to the destination.
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +73,9 @@ class AboutFragment : Fragment() {
                             startActivity(Intent(context, AboutKDEActivity::class.java))
                         },
                         onWebsiteClicked = { openUrl(aboutData.websiteURL) },
+                        onExportDiagnosticLog = {
+                            exportDiagnosticLog.launch("kdeconnect-clipboard-image-diagnostics.txt")
+                        },
                     )
                 }
             }
