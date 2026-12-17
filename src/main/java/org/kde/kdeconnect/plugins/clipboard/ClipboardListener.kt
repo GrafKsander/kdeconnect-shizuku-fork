@@ -10,6 +10,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.net.Uri
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
@@ -71,6 +72,13 @@ class ClipboardListener {
     private var readLogsProcess: Process? = null
 
     private val privilegedCallback = object : IClipboardMonitorCallback.Stub() {
+        override fun onClipboardUriObserved(uri: String?, mimeType: String?, packageName: String?) {
+            if (uri.isNullOrBlank()) return
+            mainHandler.post {
+                diagnoseUri("shizuku-to-app", Uri.parse(uri), mimeType, packageName)
+            }
+        }
+
         override fun onClipboardTextChanged(text: String?, isSensitive: Boolean) {
             if (text.isNullOrEmpty()) return
 
@@ -347,6 +355,7 @@ class ClipboardListener {
     fun onClipboardChanged() {
         try {
             val clip = cm.primaryClip!!
+            diagnoseClip("app-main", clip, context.packageName)
             val item = clip.getItemAt(0)
             val content = item.coerceToText(context).toString()
             val contentType = detectContentType(clip)
@@ -363,6 +372,42 @@ class ClipboardListener {
             }
         } catch (_: Exception) {
             // probably clipboard was not text or access was denied
+        }
+    }
+
+    private fun diagnoseClip(source: String, clip: ClipData, packageName: String?) {
+        if (clip.itemCount <= 0) {
+            Log.i(TAG, "IMAGE_DIAG source=$source itemCount=0")
+            return
+        }
+        val item = clip.getItemAt(0)
+        val uri = item.uri
+        val mimeTypes = (0 until clip.description.mimeTypeCount)
+            .joinToString(",") { index -> clip.description.getMimeType(index) }
+        Log.i(TAG, "IMAGE_DIAG source=$source package=$packageName itemCount=${clip.itemCount} mimeTypes=$mimeTypes hasUri=${uri != null} uid=${android.os.Process.myUid()}")
+        if (uri != null) diagnoseUri(source, uri, mimeTypes, packageName)
+    }
+
+    private fun diagnoseUri(source: String, uri: Uri, mimeType: String?, packageName: String?) {
+        Log.i(TAG, "IMAGE_DIAG source=$source package=$packageName scheme=${uri.scheme} authority=${uri.authority} mimeType=$mimeType uid=${android.os.Process.myUid()}")
+        try {
+            val resolver = context.contentResolver
+            resolver.openInputStream(uri).use { stream ->
+                if (stream == null) {
+                    Log.w(TAG, "IMAGE_DIAG source=$source openResult=null")
+                    return
+                }
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (total < 65536) {
+                    val count = stream.read(buffer, 0, minOf(buffer.size, 65536 - total))
+                    if (count <= 0) break
+                    total += count
+                }
+                Log.i(TAG, "IMAGE_DIAG source=$source openResult=success bytesRead=$total limit=65536")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "IMAGE_DIAG source=$source openResult=failure error=${t.javaClass.simpleName}")
         }
     }
 
