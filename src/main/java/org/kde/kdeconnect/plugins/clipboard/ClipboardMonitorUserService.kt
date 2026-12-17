@@ -280,10 +280,10 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
     private fun clipToText(clip: ClipData): String? {
         if (clip.itemCount <= 0) return null
         val item = clip.getItemAt(0)
+        // URI-only clips are handled by the image path. Returning uri.toString()
+        // here would incorrectly synchronize "content://..." as ordinary text.
         return item.text?.toString()
             ?: item.htmlText
-            ?: item.uri?.toString()
-            ?: item.intent?.toUri(0)
     }
 
     override fun stop() {

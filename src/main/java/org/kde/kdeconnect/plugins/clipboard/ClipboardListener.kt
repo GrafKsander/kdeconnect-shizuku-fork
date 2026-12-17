@@ -84,6 +84,15 @@ class ClipboardListener {
             mainHandler.post {
                 imageDiag("IMAGE_DIAG source=shizuku-service package=$packageName openResult=${openResult ?: "unknown"} bytesRead=$bytesRead error=${errorType ?: "none"}")
                 diagnoseUri("shizuku-to-app", Uri.parse(uri), mimeType, packageName)
+                // URI grants are not transferred with the URI string over Binder.
+                // Bring the app to the foreground so Android can grant clipboard access
+                // to this process, then re-read the original ClipData there.
+                try {
+                    context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+                    imageDiag("IMAGE_DIAG source=shizuku-to-app foregroundActivity=launched")
+                } catch (t: Throwable) {
+                    imageDiag("IMAGE_DIAG source=shizuku-to-app foregroundActivity=failed error=${t.javaClass.simpleName}", warning = true)
+                }
             }
         }
 
@@ -365,7 +374,11 @@ class ClipboardListener {
             val clip = cm.primaryClip!!
             diagnoseClip("app-main", clip, context.packageName)
             val item = clip.getItemAt(0)
-            val content = item.coerceToText(context).toString()
+            // Do not coerce a URI-only image clip to its textual content:// string.
+            // The image must be read as binary data, not propagated as clipboard text.
+            val content = item.text?.toString()
+                ?: item.htmlText
+                ?: if (item.uri == null && item.intent != null) item.coerceToText(context).toString() else return
             val contentType = detectContentType(clip)
 
             if (content == currentContent && contentType == currentContentType) {

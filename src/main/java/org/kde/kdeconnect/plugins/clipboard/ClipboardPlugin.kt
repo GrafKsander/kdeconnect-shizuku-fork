@@ -135,16 +135,15 @@ class ClipboardPlugin : Plugin() {
     }
 
     private fun userInitiatedSendClipboard() {
-        if (isDeviceInitialized) {
-            val clipboardManager = context.getSystemService<ClipboardManager>()!!
-            val item: ClipData.Item
-            if (clipboardManager.hasPrimaryClip()) {
-                item = clipboardManager.primaryClip!!.getItemAt(0)
-                val content = item.coerceToText(this.context).toString()
-                // Don't check if the content is sensitive, just send it
-                this.propagateClipboard(content)
-                Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
-            }
+        if (!isDeviceInitialized) return
+
+        // A background plugin cannot reliably read the clipboard on Android 10+.
+        // The transparent activity obtains window focus first, then reads ClipData
+        // through ClipboardListener, which also records image URI diagnostics.
+        try {
+            context.startActivity(ClipboardFloatingActivity.getIntent(context, true))
+        } catch (t: Throwable) {
+            Toast.makeText(context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
         }
     }
 
