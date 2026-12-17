@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import org.kde.kdeconnect_tp.BuildConfig
 import java.io.BufferedReader
@@ -160,38 +161,68 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
     }
 
     private fun tryReadClipboardPrivileged(): ClipboardSnapshot? {
+        val (clip, packageName) = getPrimaryClipPrivileged() ?: return null
+        diagnoseClip(clip, packageName)
+        val text = clipToText(clip) ?: return null
+        return ClipboardSnapshot(text, isSensitive(clip))
+    }
+
+    private fun getPrimaryClipPrivileged(): Pair<ClipData, String>? {
         val binder = getClipboardBinder() ?: run {
             Log.w(TAG, "Clipboard binder is null")
             return null
         }
-
         val clipboard = getClipboardInterface(binder) ?: run {
             Log.w(TAG, "IClipboard interface is null")
             return null
         }
-
         val methods = clipboard.javaClass.methods
             .filter { it.name == "getPrimaryClip" }
             .sortedByDescending { it.parameterCount }
-
         for (pkg in listOf("com.android.shell", BuildConfig.APPLICATION_ID)) {
             for (method in methods) {
                 val args = buildArgsFor(method.parameterTypes, pkg) ?: continue
                 try {
                     val clip = method.invoke(clipboard, *args) as? ClipData ?: continue
-                    diagnoseClip(clip, pkg)
-                    val text = clipToText(clip) ?: continue
-                    Log.d(
-                        TAG,
-                        "Privileged clipboard read succeeded via ${method.parameterTypes.joinToString { it.simpleName }} pkg=$pkg"
-                    )
-                    return ClipboardSnapshot(text, isSensitive(clip))
+                    return clip to pkg
                 } catch (_: Throwable) {
                 }
             }
         }
-
         return null
+    }
+
+    override fun copyClipboardImageToFile(
+        destination: ParcelFileDescriptor,
+        expectedClipStamp: String
+    ): String {
+        if (android.os.Process.myUid() != 2000 || expectedClipStamp.isBlank()) return "unavailable"
+        val (clip, _) = getPrimaryClipPrivileged() ?: return "unavailable"
+        if (clipStamp(clip) != expectedClipStamp) return "source_changed"
+        if (clip.itemCount <= 0) return "unsupported"
+        val item = clip.getItemAt(0)
+        val uri = item.uri ?: return "unsupported"
+        val hasImageMime = (0 until clip.description.mimeTypeCount)
+            .any { clip.description.getMimeType(it).startsWith("image/", ignoreCase = true) }
+        if (!hasImageMime) return "unsupported"
+
+        val result = ShizukuUriReader.copy(uri, destination)
+        if (result != "ok") return result
+        val (afterClip, _) = getPrimaryClipPrivileged() ?: return "source_changed"
+        return if (clipStamp(afterClip) == expectedClipStamp) "ok" else "source_changed"
+    }
+
+    private fun clipStamp(clip: ClipData): String {
+        val timestamp = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            clip.description.timestamp
+        } else {
+            0L
+        }
+        val mimeTypes = (0 until clip.description.mimeTypeCount)
+            .joinToString(",") { clip.description.getMimeType(it) }
+        val uri = clip.getItemAt(0).uri?.toString().orEmpty()
+        val label = clip.description.label?.toString().orEmpty()
+        return "$timestamp|$mimeTypes|$label|$uri"
     }
 
     private fun diagnoseClip(clip: ClipData, packageName: String) {
@@ -201,38 +232,16 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
         val mimeTypes = (0 until clip.description.mimeTypeCount)
             .joinToString(",") { index -> clip.description.getMimeType(index) }
         val mimeType = clip.description.getMimeType(0)
-        val uid = android.os.Process.myUid()
-        Log.i(TAG, "IMAGE_DIAG source=shizuku-service package=$packageName uid=$uid scheme=${uri.scheme} authority=${uri.authority} mimeTypes=$mimeTypes")
-
-        var openResult = "no_context_resolver"
-        var bytesRead = 0L
-        var errorType: String? = null
+        val stamp = clipStamp(clip)
+        Log.i(
+            TAG,
+            "IMAGE_DIAG source=shizuku-service package=$packageName uid=${android.os.Process.myUid()} scheme=${uri.scheme} authority=${uri.authority} mimeTypes=$mimeTypes"
+        )
+        // Do not open the URI through this process' ContentResolver. The URI's clipboard
+        // grant is not reliably represented by the URI string. The app will request a
+        // complete copy through copyClipboardImageToFile(), which uses shell-side IContentProvider.
         try {
-            val resolver = serviceContext?.contentResolver
-            if (resolver != null) {
-                resolver.openInputStream(uri).use { stream ->
-                    if (stream == null) {
-                        openResult = "null"
-                    } else {
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (total < 65536) {
-                            val count = stream.read(buffer, 0, minOf(buffer.size, 65536 - total))
-                            if (count <= 0) break
-                            total += count
-                        }
-                        bytesRead = total.toLong()
-                        openResult = "success"
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            openResult = "failure"
-            errorType = t.javaClass.simpleName
-        }
-        Log.i(TAG, "IMAGE_DIAG source=shizuku-service openResult=$openResult bytesRead=$bytesRead error=${errorType ?: "none"}")
-        try {
-            callback?.onClipboardUriObserved(uri.toString(), mimeType, packageName, openResult, bytesRead, errorType)
+            callback?.onClipboardUriObserved(uri.toString(), mimeType, packageName, "queued", 0L, null, stamp)
         } catch (t: Throwable) {
             Log.w(TAG, "IMAGE_DIAG callbackFailure error=${t.javaClass.simpleName}")
         }
