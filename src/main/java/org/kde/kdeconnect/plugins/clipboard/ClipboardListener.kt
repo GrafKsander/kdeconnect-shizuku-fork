@@ -31,6 +31,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
 class ClipboardListener {
@@ -43,7 +46,13 @@ class ClipboardListener {
         fun clipboardChanged(content: String, contentType: ClipboardContentType)
     }
 
+    interface ClipboardImageObserver {
+        fun clipboardImageAvailable(file: File, mimeType: String, transferId: String)
+    }
+
     private val observers: HashSet<ClipboardObserver> = HashSet()
+    private val imageObservers = CopyOnWriteArraySet<ClipboardImageObserver>()
+    private val incomingImageUris = ConcurrentHashMap<String, Long>()
 
     private val context: Context
     var currentContent: String? = null
@@ -91,6 +100,10 @@ class ClipboardListener {
             clipStamp: String?
         ) {
             if (uri.isNullOrBlank() || clipStamp.isNullOrBlank()) return
+            if (isIncomingImageUri(uri)) {
+                Log.d(TAG, "Ignoring clipboard image received from another device")
+                return
+            }
             mainHandler.post {
                 imageDiag("IMAGE_DIAG source=shizuku-service package=$packageName status=${openResult ?: "queued"}")
                 imageCopyWorker.execute {
@@ -431,8 +444,12 @@ class ClipboardListener {
     fun onClipboardChanged() {
         try {
             val clip = cm.primaryClip!!
-            diagnoseClip("app-main", clip, context.packageName)
             val item = clip.getItemAt(0)
+            if (isIncomingImageUri(item.uri?.toString())) {
+                Log.d(TAG, "Ignoring clipboard change caused by received image")
+                return
+            }
+            diagnoseClip("app-main", clip, context.packageName)
             // Do not coerce a URI-only image clip to its textual content:// string.
             // The image must be read as binary data, not propagated as clipboard text.
             val content = item.text?.toString()
@@ -485,7 +502,16 @@ class ClipboardListener {
                 remote.copyClipboardImageToFile(descriptor, clipStamp)
             }
             if (result == "ok" && target.exists() && target.length() > 0L) {
+                val normalizedMimeType = mimeType?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                val transferId = UUID.randomUUID().toString()
                 imageDiag("IMAGE_DIAG source=image-copy result=success bytesRead=${target.length()} file=${target.name}")
+                imageObservers.forEach { observer ->
+                    runCatching {
+                        observer.clipboardImageAvailable(target, normalizedMimeType, transferId)
+                    }.onFailure { error ->
+                        Log.w(TAG, "Clipboard image observer failed", error)
+                    }
+                }
             } else {
                 imageDiag("IMAGE_DIAG source=image-copy result=$result bytesRead=${target.length()}", warning = true)
                 target.delete()
@@ -493,6 +519,56 @@ class ClipboardListener {
         } catch (t: Throwable) {
             target.delete()
             imageDiag("IMAGE_DIAG source=image-copy result=failure error=${t.javaClass.simpleName}", warning = true)
+        }
+    }
+
+    fun registerImageObserver(observer: ClipboardImageObserver) {
+        imageObservers.add(observer)
+    }
+
+    fun removeImageObserver(observer: ClipboardImageObserver) {
+        imageObservers.remove(observer)
+    }
+
+    private fun markIncomingImageUri(uri: String) {
+        val now = System.currentTimeMillis()
+        incomingImageUris.entries.forEach { entry ->
+            if (now - entry.value > INCOMING_IMAGE_URI_TTL_MS) {
+                incomingImageUris.remove(entry.key, entry.value)
+            }
+        }
+        if (incomingImageUris.size >= MAX_INCOMING_IMAGE_URIS) {
+            incomingImageUris.entries.minByOrNull { it.value }?.let { oldest ->
+                incomingImageUris.remove(oldest.key, oldest.value)
+            }
+        }
+        incomingImageUris[uri] = now
+    }
+
+    private fun isIncomingImageUri(uri: String?): Boolean {
+        if (uri.isNullOrBlank()) return false
+        val now = System.currentTimeMillis()
+        incomingImageUris.entries.forEach { entry ->
+            if (now - entry.value > INCOMING_IMAGE_URI_TTL_MS) {
+                incomingImageUris.remove(entry.key, entry.value)
+            }
+        }
+        return incomingImageUris.containsKey(uri)
+    }
+
+    fun setImage(uri: Uri, mimeType: String, transferId: String) {
+        mainHandler.post {
+            if (!this::cm.isInitialized) {
+                Log.w(TAG, "Clipboard manager is not initialized; received image was not applied")
+                return@post
+            }
+            markIncomingImageUri(uri.toString())
+            currentContent = null
+            currentContentType = ClipboardContentType.Text
+            updateTimestamp = System.currentTimeMillis()
+            val description = ClipDescription("KDE Connect image", arrayOf(mimeType))
+            cm.setPrimaryClip(ClipData(description, ClipData.Item(uri)))
+            imageDiag("IMAGE_DIAG source=image-receive result=clipboard_set transferId=$transferId")
         }
     }
 
@@ -552,6 +628,8 @@ class ClipboardListener {
     companion object {
         private const val TAG = "KDEClipboard"
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
+        private const val INCOMING_IMAGE_URI_TTL_MS = 10 * 60 * 1000L
+        private const val MAX_INCOMING_IMAGE_URIS = 64
 
         private var _instance: ClipboardListener? = null
 
