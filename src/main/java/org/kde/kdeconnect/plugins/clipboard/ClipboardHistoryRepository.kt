@@ -5,8 +5,8 @@ package org.kde.kdeconnect.plugins.clipboard
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import android.writableDatabase.sqlite.SQLiteDatabase
+import android.writableDatabase.sqlite.SQLiteOpenHelper
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -61,7 +61,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
 
     fun setLimit(limit: Int) {
         preferences.edit().putInt(KEY_LIMIT, limit.coerceIn(5, 100)).apply()
-        synchronized(lock) { prune(database) }
+        synchronized(lock) { prune(writableDatabase) }
     }
 
     /** 0 means unlimited retention. */
@@ -69,7 +69,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
 
     fun setRetentionDays(days: Int) {
         preferences.edit().putInt(KEY_RETENTION_DAYS, days.coerceAtLeast(0)).apply()
-        synchronized(lock) { prune(database) }
+        synchronized(lock) { prune(writableDatabase) }
     }
 
     fun addText(text: String, source: String) {
@@ -78,7 +78,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
             synchronized(lock) {
                 val now = System.currentTimeMillis()
                 val fingerprint = digest("text:$text")
-                if (isRecentDuplicate(database, fingerprint, now)) return
+                if (isRecentDuplicate(writableDatabase, fingerprint, now)) return
                 val values = ContentValues().apply {
                     put("id", UUID.randomUUID().toString())
                     put("type", TYPE_TEXT)
@@ -88,8 +88,8 @@ class ClipboardHistoryRepository private constructor(context: Context) :
                     put("pinned", 0)
                     put("fingerprint", fingerprint)
                 }
-                database.insert(TABLE, null, values)
-                prune(database)
+                writableDatabase.insert(TABLE, null, values)
+                prune(writableDatabase)
             }
         } catch (_: Exception) {
             // History storage must never interfere with clipboard synchronization.
@@ -123,7 +123,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
         try {
             synchronized(lock) {
                 val now = System.currentTimeMillis()
-                if (isRecentDuplicate(database, fingerprint, now)) return@synchronized
+                if (isRecentDuplicate(writableDatabase, fingerprint, now)) return@synchronized
                 val values = ContentValues().apply {
                     put("id", UUID.randomUUID().toString())
                     put("type", TYPE_IMAGE)
@@ -134,19 +134,19 @@ class ClipboardHistoryRepository private constructor(context: Context) :
                     put("pinned", 0)
                     put("fingerprint", fingerprint)
                 }
-                if (database.insert(TABLE, null, values) == -1L) return@synchronized
+                if (writableDatabase.insert(TABLE, null, values) == -1L) return@synchronized
                 committed = true
-                prune(database)
+                prune(writableDatabase)
             }
         } catch (_: Exception) {
-            // Keep a committed file if pruning fails; the database still references it.
+            // Keep a committed file if pruning fails; the writableDatabase still references it.
         }
         if (!committed) storedFile.delete()
     }
 
     fun getEntries(pinnedOnly: Boolean, typeFilter: String): List<ClipboardHistoryEntry> {
         synchronized(lock) {
-            prune(database)
+            prune(writableDatabase)
             val clauses = mutableListOf<String>()
             if (pinnedOnly) clauses += "pinned = 1"
             when (typeFilter) {
@@ -154,7 +154,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
             }
             val where = clauses.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
             val result = mutableListOf<ClipboardHistoryEntry>()
-            database.query(TABLE, null, where, null, null, null, "timestamp DESC").use { cursor ->
+            writableDatabase.query(TABLE, null, where, null, null, null, "timestamp DESC").use { cursor ->
                 while (cursor.moveToNext()) {
                     result += ClipboardHistoryEntry(
                         id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
@@ -174,27 +174,27 @@ class ClipboardHistoryRepository private constructor(context: Context) :
 
     fun setPinned(id: String, pinned: Boolean) {
         synchronized(lock) {
-            database.update(TABLE, ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id))
-            prune(database)
+            writableDatabase.update(TABLE, ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id))
+            prune(writableDatabase)
         }
     }
 
     fun delete(id: String) {
         synchronized(lock) {
             val image = imagePathFor(id)
-            if (database.delete(TABLE, "id = ?", arrayOf(id)) > 0) image?.let(::File)?.delete()
+            if (writableDatabase.delete(TABLE, "id = ?", arrayOf(id)) > 0) image?.let(::File)?.delete()
         }
     }
 
     fun clearAll() {
         synchronized(lock) {
-            database.delete(TABLE, null, null)
+            writableDatabase.delete(TABLE, null, null)
             imageDirectory.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
         }
     }
 
     private fun imagePathFor(id: String): String? {
-        database.query(TABLE, arrayOf("image_path"), "id = ?", arrayOf(id), null, null, null).use {
+        writableDatabase.query(TABLE, arrayOf("image_path"), "id = ?", arrayOf(id), null, null, null).use {
             return if (it.moveToFirst()) it.getString(0) else null
         }
     }
