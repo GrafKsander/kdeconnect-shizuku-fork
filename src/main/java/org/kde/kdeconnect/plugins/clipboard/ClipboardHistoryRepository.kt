@@ -109,21 +109,30 @@ class ClipboardHistoryRepository private constructor(context: Context) :
                 FileInputStream(sourceFile).use { input ->
                     FileOutputStream(storedFile).use { output -> input.copyTo(output) }
                 }
-                val values = ContentValues().apply {
-                    put("id", UUID.randomUUID().toString())
-                    put("type", TYPE_IMAGE)
-                    put("image_path", storedFile.absolutePath)
-                    put("mime_type", mimeType)
-                    put("timestamp", now)
-                    put("source", source.ifBlank { LOCAL_SOURCE })
-                    put("pinned", 0)
-                    put("fingerprint", fingerprint)
-                }
-                if (database.insert(TABLE, null, values) == -1L) storedFile.delete()
-                prune(database)
             } catch (_: Exception) {
                 storedFile.delete()
+                return
             }
+            val values = ContentValues().apply {
+                put("id", UUID.randomUUID().toString())
+                put("type", TYPE_IMAGE)
+                put("image_path", storedFile.absolutePath)
+                put("mime_type", mimeType)
+                put("timestamp", now)
+                put("source", source.ifBlank { LOCAL_SOURCE })
+                put("pinned", 0)
+                put("fingerprint", fingerprint)
+            }
+            val inserted = try {
+                database.insert(TABLE, null, values) != -1L
+            } catch (_: Exception) {
+                false
+            }
+            if (!inserted) {
+                storedFile.delete()
+                return
+            }
+            prune(database)
         }
     }
 
