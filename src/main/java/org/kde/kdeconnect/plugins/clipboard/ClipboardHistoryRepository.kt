@@ -164,7 +164,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
 
     fun delete(id: String) {
         synchronized(lock) {
-            val image = imagePathFor(id) ?: return@synchronized
+            val image = imagePathFor(id)
             if (database.delete(TABLE, "id = ?", arrayOf(id)) > 0) image?.let(::File)?.delete()
         }
     }
