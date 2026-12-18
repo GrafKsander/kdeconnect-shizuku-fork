@@ -171,8 +171,10 @@ private fun ClipboardHistoryScreen() {
                                 if (entry.type == ClipboardHistoryRepository.TYPE_TEXT) {
                                     ClipboardListener.instance(context).restoreText(entry.text.orEmpty())
                                 } else {
+                                    val imageFile = File(entry.imagePath.orEmpty())
+                                    if (!imageFile.isFile) throw IllegalStateException("History image file is missing")
                                     ClipboardListener.instance(context).restoreImage(
-                                        File(entry.imagePath.orEmpty()),
+                                        imageFile,
                                         entry.mimeType ?: "image/*"
                                     )
                                 }
