@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import org.kde.kdeconnect.Device.SendPacketStatusCallback
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
 import org.kde.kdeconnect_tp.BuildConfig
@@ -68,10 +69,17 @@ class ClipboardImagePlugin : Plugin() {
         val mimeType = np.getString("mimeType")
         val expectedSha256 = np.getString("sha256").lowercase()
 
+        val sourceDeviceId = np.getString("sourceDeviceId")
+        if (sourceDeviceId != device.deviceId) {
+            payload?.close()
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=packet_rejected id=${transferId.take(8)} reason=source_device_mismatch")
+            Log.w(TAG, "Rejected clipboard image packet: source device ID mismatch")
+            return false
+        }
+
         if (payload == null ||
             transferId.isBlank() ||
             transferId.length > MAX_TRANSFER_ID_LENGTH ||
-            np.getString("sourceDeviceId") != device.deviceId ||
             extensionForMimeType(mimeType) == null ||
             expectedSha256.length != SHA256_HEX_LENGTH ||
             expectedSha256.any { it !in "0123456789abcdef" } ||
@@ -79,6 +87,7 @@ class ClipboardImagePlugin : Plugin() {
             np.payloadSize > MAX_IMAGE_SIZE
         ) {
             payload?.close()
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=packet_rejected id=${transferId.take(8)} reason=invalid_packet")
             Log.w(TAG, "Rejected invalid clipboard image packet")
             return false
         }
@@ -123,7 +132,7 @@ class ClipboardImagePlugin : Plugin() {
         try {
             val packet = NetworkPacket(PACKET_TYPE_CLIPBOARD_IMAGE)
             packet["transferId"] = transferId
-            packet["sourceDeviceId"] = device.deviceId
+            packet["sourceDeviceId"] = DeviceHelper.getDeviceId(context)
             packet["mimeType"] = mimeType
             packet["sha256"] = sha256(file)
             packet["filename"] = file.name
