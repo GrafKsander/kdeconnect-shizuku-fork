@@ -9,8 +9,8 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import android.widget.PopupMenu
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,8 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,6 +64,7 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.ui.compose.KdeTheme
+import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,7 +87,7 @@ class ClipboardHistoryFragment : Fragment() {
             textSize = 24f
             gravity = android.view.Gravity.CENTER
             minWidth = (48 * resources.displayMetrics.density).toInt()
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(MaterialColors.getColor(requireView(), com.google.android.material.R.attr.colorPrimary))
             contentDescription = "Дополнительные действия"
             setOnClickListener { anchor ->
                 PopupMenu(requireContext(), anchor).apply {
