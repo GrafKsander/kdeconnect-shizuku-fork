@@ -117,11 +117,10 @@ class ClipboardHistoryFragment : Fragment() {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             KdeTheme(requireContext()) {
-                ClipboardHistoryScreen { openSettings, clearHistory ->
+                ClipboardHistoryScreen { openSettings, clearHistory, primaryColor ->
                     openHistorySettings = openSettings
                     confirmHistoryClear = clearHistory
                     historyActionsView?.setTextColor(primaryColor)
-                }
                 }
             }
         }
