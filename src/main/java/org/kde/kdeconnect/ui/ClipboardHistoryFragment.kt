@@ -1,0 +1,342 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+package org.kde.kdeconnect.ui
+
+import android.os.Bundle
+import android.view.View
+import android.widget.ImageView
+import android.widget.Toast
+import androidx.compose.foundation.AndroidView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.fragment.app.Fragment
+import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
+import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
+import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
+import org.kde.kdeconnect.ui.compose.KdeTheme
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class ClipboardHistoryFragment : Fragment() {
+    override fun onCreateView(
+        inflater: android.view.LayoutInflater,
+        container: android.view.ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View = ComposeView(requireContext()).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        setContent {
+            KdeTheme(requireContext()) {
+                ClipboardHistoryScreen()
+            }
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        (activity as? MainActivity)?.supportActionBar?.setTitle("История буфера обмена")
+        (activity as? MainActivity)?.supportActionBar?.subtitle = null
+    }
+}
+
+@Composable
+private fun ClipboardHistoryScreen() {
+    val context = LocalContext.current
+    val repository = remember { ClipboardHistoryRepository.get(context) }
+    var selectedTab by remember { mutableStateOf(0) }
+    var selectedFilter by remember { mutableStateOf("all") }
+    var entries by remember { mutableStateOf(emptyList<ClipboardHistoryEntry>()) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        val type = when (selectedFilter) {
+            "text" -> ClipboardHistoryRepository.TYPE_TEXT
+            "image" -> ClipboardHistoryRepository.TYPE_IMAGE
+            else -> "all"
+        }
+        entries = repository.getEntries(selectedTab == 1, type)
+    }
+
+    LaunchedEffect(selectedTab, selectedFilter) { refresh() }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TabRow(selectedTabIndex = selectedTab, modifier = Modifier.weight(1f)) {
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Все") })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Закреплённые") })
+            }
+            androidx.compose.foundation.layout.Box {
+                IconButton(onClick = { overflowExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Дополнительные действия")
+                }
+                DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Настройки истории") },
+                        onClick = { overflowExpanded = false; showSettings = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Очистить всю историю") },
+                        onClick = { overflowExpanded = false; confirmClear = true }
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = selectedFilter == "all", onClick = { selectedFilter = "all" }, label = { Text("Все") })
+            FilterChip(selected = selectedFilter == "text", onClick = { selectedFilter = "text" }, label = { Text("Текст") })
+            FilterChip(selected = selectedFilter == "image", onClick = { selectedFilter = "image" }, label = { Text("Изображения") })
+        }
+
+        if (!repository.isEnabled()) {
+            Text(
+                "История отключена. Новые элементы не сохраняются.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        if (entries.isEmpty()) {
+            Text(
+                if (selectedTab == 1) "Закреплённых записей пока нет" else "История пока пуста",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(32.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(entries, key = { it.id }) { entry ->
+                    ClipboardHistoryCard(
+                        entry = entry,
+                        onCopy = {
+                            try {
+                                if (entry.type == ClipboardHistoryRepository.TYPE_TEXT) {
+                                    ClipboardListener.instance(context).restoreText(entry.text.orEmpty())
+                                } else {
+                                    ClipboardListener.instance(context).restoreImage(
+                                        File(entry.imagePath.orEmpty()),
+                                        entry.mimeType ?: "image/*"
+                                    )
+                                }
+                                Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
+                            } catch (error: Exception) {
+                                Toast.makeText(context, "Не удалось восстановить запись", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onPin = {
+                            repository.setPinned(entry.id, !entry.pinned)
+                            refresh()
+                        },
+                        onDelete = {
+                            repository.delete(entry.id)
+                            refresh()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        ClipboardHistorySettingsDialog(
+            repository = repository,
+            onDismiss = { showSettings = false },
+            onSaved = { showSettings = false; refresh() }
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Очистить всю историю?") },
+            text = { Text("Будут удалены все записи, включая закреплённые. Это действие нельзя отменить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    repository.clearAll()
+                    confirmClear = false
+                    refresh()
+                }) { Text("Очистить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+@Composable
+private fun ClipboardHistoryCard(
+    entry: ClipboardHistoryEntry,
+    onCopy: () -> Unit,
+    onPin: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (entry.type == ClipboardHistoryRepository.TYPE_IMAGE && !entry.imagePath.isNullOrBlank()) {
+                AndroidView(
+                    factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                    update = { image -> image.setImageURI(android.net.Uri.fromFile(File(entry.imagePath))) },
+                    modifier = Modifier.size(88.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.TextFields,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp).padding(4.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(
+                    if (entry.type == ClipboardHistoryRepository.TYPE_IMAGE) "Изображение" else entry.text.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 4
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(entry.source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    SimpleDateFormat("dd.MM.yyyy  HH:mm", Locale.getDefault()).format(Date(entry.timestamp)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Button(onClick = onCopy) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    Text("Копировать")
+                }
+                Row {
+                    IconButton(onClick = onPin) {
+                        Icon(
+                            Icons.Default.PushPin,
+                            contentDescription = if (entry.pinned) "Открепить" else "Закрепить",
+                            tint = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipboardHistorySettingsDialog(
+    repository: ClipboardHistoryRepository,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit
+) {
+    var enabled by remember { mutableStateOf(repository.isEnabled()) }
+    var limit by remember { mutableStateOf(repository.getLimit()) }
+    var retention by remember { mutableStateOf(repository.getRetentionDays()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Настройки истории") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Вести историю", modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Максимум обычных записей", style = MaterialTheme.typography.titleSmall)
+                listOf(5, 10, 25, 50, 100).forEach { value ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = limit == value, onClick = { limit = value })
+                        Text(value.toString())
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Срок хранения", style = MaterialTheme.typography.titleSmall)
+                listOf(7, 14, 30, 90, 180, 365, 0).forEach { value ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = retention == value, onClick = { retention = value })
+                        Text(if (value == 0) "Неограниченно" else "$value дн.")
+                    }
+                }
+                Text(
+                    "Закреплённые записи не удаляются по лимиту количества и срока хранения.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                repository.setEnabled(enabled)
+                repository.setLimit(limit)
+                repository.setRetentionDays(retention)
+                onSaved()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}
