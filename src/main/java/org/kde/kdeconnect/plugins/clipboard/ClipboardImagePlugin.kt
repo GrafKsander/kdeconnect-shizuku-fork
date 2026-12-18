@@ -215,8 +215,8 @@ class ClipboardImagePlugin : Plugin() {
                 target
             )
             ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=uri_created id=${transferId.take(8)}")
-            ClipboardHistoryRepository.get(context).addImage(target, mimeType, device.name)
             ClipboardListener.instance(context).setImage(uri, mimeType, transferId)
+            ClipboardHistoryRepository.get(context).addImage(target, mimeType, device.name)
             cleanupReceivedImages(directory, target)
             Log.i(TAG, "Received clipboard image (" + received + " bytes) from " + device.name)
         } catch (error: Exception) {
