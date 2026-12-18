@@ -58,7 +58,7 @@ android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "org.kde.kdeconnect_tp"
+        applicationId = "org.kde.kdeconnect_shizuku"
         minSdk = 24
         targetSdk = 37
         versionCode = 13700
