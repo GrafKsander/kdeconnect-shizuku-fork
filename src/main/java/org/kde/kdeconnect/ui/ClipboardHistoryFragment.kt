@@ -4,9 +4,13 @@
 package org.kde.kdeconnect.ui
 
 import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
+import android.widget.PopupMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,9 +30,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,12 +64,49 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.ui.compose.KdeTheme
+import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class ClipboardHistoryFragment : Fragment() {
+    private var openHistorySettings: (() -> Unit)? = null
+    private var confirmHistoryClear: (() -> Unit)? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setHasOptionsMenu(true)
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu, inflater: android.view.MenuInflater) {
+        super.onCreateOptionsMenu(menu, inflater)
+        val actionView = TextView(requireContext()).apply {
+            text = "⋮"
+            textSize = 24f
+            gravity = android.view.Gravity.CENTER
+            minWidth = (48 * resources.displayMetrics.density).toInt()
+            setTextColor(MaterialColors.getColor(requireView(), com.google.android.material.R.attr.colorPrimary))
+            contentDescription = "Дополнительные действия"
+            setOnClickListener { anchor ->
+                PopupMenu(requireContext(), anchor).apply {
+                    menu.add("Настройки истории").setOnMenuItemClickListener {
+                        openHistorySettings?.invoke()
+                        true
+                    }
+                    menu.add("Очистить всю историю").setOnMenuItemClickListener {
+                        confirmHistoryClear?.invoke()
+                        true
+                    }
+                }.show()
+            }
+        }
+        menu.add("Дополнительные действия").apply {
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            actionView = actionView
+        }
+    }
+
     override fun onCreateView(
         inflater: android.view.LayoutInflater,
         container: android.view.ViewGroup?,
@@ -75,7 +115,10 @@ class ClipboardHistoryFragment : Fragment() {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             KdeTheme(requireContext()) {
-                ClipboardHistoryScreen()
+                ClipboardHistoryScreen { openSettings, clearHistory ->
+                    openHistorySettings = openSettings
+                    confirmHistoryClear = clearHistory
+                }
             }
         }
     }
@@ -84,24 +127,25 @@ class ClipboardHistoryFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         (activity as? MainActivity)?.supportActionBar?.setTitle("История буфера обмена")
         (activity as? MainActivity)?.supportActionBar?.subtitle = null
-        (activity as? MainActivity)?.supportActionBar?.setDisplayShowTitleEnabled(false)
     }
 
     override fun onDestroyView() {
-        (activity as? MainActivity)?.supportActionBar?.setDisplayShowTitleEnabled(true)
+        openHistorySettings = null
+        confirmHistoryClear = null
         super.onDestroyView()
     }
 }
 
 @Composable
-private fun ClipboardHistoryScreen() {
+private fun ClipboardHistoryScreen(
+    onRegisterActions: (openSettings: () -> Unit, clearHistory: () -> Unit) -> Unit
+) {
     val context = LocalContext.current
     val repository = remember { ClipboardHistoryRepository.get(context) }
     var selectedTab by remember { mutableStateOf(0) }
     var selectedFilter by remember { mutableStateOf("all") }
     var entries by remember { mutableStateOf(emptyList<ClipboardHistoryEntry>()) }
-    var overflowExpanded by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
+     var showSettings by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -114,6 +158,12 @@ private fun ClipboardHistoryScreen() {
     }
 
     LaunchedEffect(selectedTab, selectedFilter) { refresh() }
+    SideEffect {
+        onRegisterActions(
+            { showSettings = true },
+            { confirmClear = true }
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, selectedTab, selectedFilter) {
@@ -125,36 +175,6 @@ private fun ClipboardHistoryScreen() {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "История буфера обмена",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            androidx.compose.foundation.layout.Box {
-                IconButton(onClick = { overflowExpanded = true }) {
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = "Дополнительные действия",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Настройки истории") },
-                        onClick = { overflowExpanded = false; showSettings = true }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Очистить всю историю") },
-                        onClick = { overflowExpanded = false; confirmClear = true }
-                    )
-                }
-            }
-        }
-
         TabRow(selectedTabIndex = selectedTab, modifier = Modifier.fillMaxWidth()) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Все") })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Закреплённые") })
