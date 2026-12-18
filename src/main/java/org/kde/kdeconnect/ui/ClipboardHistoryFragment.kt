@@ -26,11 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
- import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,7 +64,6 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.ui.compose.KdeTheme
-import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,6 +72,7 @@ import java.util.Locale
 class ClipboardHistoryFragment : Fragment() {
     private var openHistorySettings: (() -> Unit)? = null
     private var confirmHistoryClear: (() -> Unit)? = null
+    private var historyActionsView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +86,7 @@ class ClipboardHistoryFragment : Fragment() {
             textSize = 24f
             gravity = android.view.Gravity.CENTER
             minWidth = (48 * resources.displayMetrics.density).toInt()
-            setTextColor(MaterialColors.getColor(requireView(), com.google.android.material.R.attr.colorPrimary))
+            setTextColor(android.graphics.Color.WHITE)
             contentDescription = "Дополнительные действия"
             setOnClickListener { anchor ->
                 PopupMenu(requireContext(), anchor).apply {
@@ -101,9 +101,10 @@ class ClipboardHistoryFragment : Fragment() {
                 }.show()
             }
         }
+        historyActionsView = actionView
         menu.add("Дополнительные действия").apply {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            actionView = actionView
+            setActionView(actionView)
         }
     }
 
@@ -118,6 +119,8 @@ class ClipboardHistoryFragment : Fragment() {
                 ClipboardHistoryScreen { openSettings, clearHistory ->
                     openHistorySettings = openSettings
                     confirmHistoryClear = clearHistory
+                    historyActionsView?.setTextColor(primaryColor)
+                }
                 }
             }
         }
@@ -132,20 +135,21 @@ class ClipboardHistoryFragment : Fragment() {
     override fun onDestroyView() {
         openHistorySettings = null
         confirmHistoryClear = null
+        historyActionsView = null
         super.onDestroyView()
     }
 }
 
 @Composable
 private fun ClipboardHistoryScreen(
-    onRegisterActions: (openSettings: () -> Unit, clearHistory: () -> Unit) -> Unit
+    onRegisterActions: (openSettings: () -> Unit, clearHistory: () -> Unit, primaryColor: Int) -> Unit
 ) {
     val context = LocalContext.current
     val repository = remember { ClipboardHistoryRepository.get(context) }
     var selectedTab by remember { mutableStateOf(0) }
     var selectedFilter by remember { mutableStateOf("all") }
     var entries by remember { mutableStateOf(emptyList<ClipboardHistoryEntry>()) }
-     var showSettings by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -161,7 +165,8 @@ private fun ClipboardHistoryScreen(
     SideEffect {
         onRegisterActions(
             { showSettings = true },
-            { confirmClear = true }
+            { confirmClear = true },
+            MaterialTheme.colorScheme.primary.toArgb()
         )
     }
 
