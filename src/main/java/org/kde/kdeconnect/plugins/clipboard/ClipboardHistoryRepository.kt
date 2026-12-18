@@ -74,21 +74,25 @@ class ClipboardHistoryRepository private constructor(context: Context) :
 
     fun addText(text: String, source: String) {
         if (!isEnabled() || text.isBlank()) return
-        synchronized(lock) {
-            val now = System.currentTimeMillis()
-            val fingerprint = digest("text:$text")
-            if (isRecentDuplicate(database, fingerprint, now)) return
-            val values = ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("type", TYPE_TEXT)
-                put("text_content", text)
-                put("timestamp", now)
-                put("source", source.ifBlank { LOCAL_SOURCE })
-                put("pinned", 0)
-                put("fingerprint", fingerprint)
+        try {
+            synchronized(lock) {
+                val now = System.currentTimeMillis()
+                val fingerprint = digest("text:$text")
+                if (isRecentDuplicate(database, fingerprint, now)) return
+                val values = ContentValues().apply {
+                    put("id", UUID.randomUUID().toString())
+                    put("type", TYPE_TEXT)
+                    put("text_content", text)
+                    put("timestamp", now)
+                    put("source", source.ifBlank { LOCAL_SOURCE })
+                    put("pinned", 0)
+                    put("fingerprint", fingerprint)
+                }
+                database.insert(TABLE, null, values)
+                prune(database)
             }
-            database.insert(TABLE, null, values)
-            prune(database)
+        } catch (_: Exception) {
+            // History storage must never interfere with clipboard synchronization.
         }
     }
 
@@ -97,42 +101,41 @@ class ClipboardHistoryRepository private constructor(context: Context) :
             sourceFile.length() > MAX_IMAGE_BYTES || !mimeType.startsWith("image/")
         ) return
 
-        synchronized(lock) {
-            if (!imageDirectory.exists() && !imageDirectory.mkdirs()) return
-            val fingerprint = digestFile(sourceFile) ?: return
-            val now = System.currentTimeMillis()
-            if (isRecentDuplicate(database, fingerprint, now)) return
+        var storedFile: File? = null
+        var committed = false
+        try {
+            synchronized(lock) {
+                if (!imageDirectory.exists() && !imageDirectory.mkdirs()) return
+                val fingerprint = digestFile(sourceFile) ?: return
+                val now = System.currentTimeMillis()
+                if (isRecentDuplicate(database, fingerprint, now)) return
 
-            val extension = sourceFile.extension.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "img"
-            val storedFile = File(imageDirectory, "${UUID.randomUUID()}.$extension")
-            try {
+                val extension = sourceFile.extension.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "img"
+                val destination = File(imageDirectory, "${UUID.randomUUID()}.$extension")
+                storedFile = destination
                 FileInputStream(sourceFile).use { input ->
-                    FileOutputStream(storedFile).use { output -> input.copyTo(output) }
+                    FileOutputStream(destination).use { output -> input.copyTo(output) }
                 }
-            } catch (_: Exception) {
-                storedFile.delete()
-                return
+                val values = ContentValues().apply {
+                    put("id", UUID.randomUUID().toString())
+                    put("type", TYPE_IMAGE)
+                    put("image_path", destination.absolutePath)
+                    put("mime_type", mimeType)
+                    put("timestamp", now)
+                    put("source", source.ifBlank { LOCAL_SOURCE })
+                    put("pinned", 0)
+                    put("fingerprint", fingerprint)
+                }
+                if (database.insert(TABLE, null, values) == -1L) {
+                    destination.delete()
+                    return
+                }
+                committed = true
+                prune(database)
             }
-            val values = ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("type", TYPE_IMAGE)
-                put("image_path", storedFile.absolutePath)
-                put("mime_type", mimeType)
-                put("timestamp", now)
-                put("source", source.ifBlank { LOCAL_SOURCE })
-                put("pinned", 0)
-                put("fingerprint", fingerprint)
-            }
-            val inserted = try {
-                database.insert(TABLE, null, values) != -1L
-            } catch (_: Exception) {
-                false
-            }
-            if (!inserted) {
-                storedFile.delete()
-                return
-            }
-            prune(database)
+        } catch (_: Exception) {
+            if (!committed) storedFile?.delete()
+            // History storage must never interfere with clipboard synchronization.
         }
     }
 
