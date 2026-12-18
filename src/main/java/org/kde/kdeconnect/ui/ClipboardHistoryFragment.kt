@@ -21,11 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -52,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.setContent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -255,10 +251,10 @@ private fun ClipboardHistoryCard(
                     modifier = Modifier.size(88.dp)
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Default.TextFields,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    "T",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp).padding(4.dp)
                 )
             }
@@ -280,15 +276,13 @@ private fun ClipboardHistoryCard(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null)
                     Text("Копировать")
                 }
                 Row {
                     IconButton(onClick = onPin) {
-                        Icon(
-                            Icons.Default.PushPin,
-                            contentDescription = if (entry.pinned) "Открепить" else "Закрепить",
-                            tint = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(
+                            if (entry.pinned) "📌" else "＋",
+                            color = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onDelete) {
