@@ -101,42 +101,42 @@ class ClipboardHistoryRepository private constructor(context: Context) :
             sourceFile.length() > MAX_IMAGE_BYTES || !mimeType.startsWith("image/")
         ) return
 
-        var storedFile: File? = null
+        val fingerprint = digestFile(sourceFile) ?: return
+        if (!imageDirectory.exists() && !imageDirectory.mkdirs()) return
+        val extension = sourceFile.extension.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "img"
+        val storedFile = File(imageDirectory, "${UUID.randomUUID()}.$extension")
+        try {
+            FileInputStream(sourceFile).use { input ->
+                FileOutputStream(storedFile).use { output -> input.copyTo(output) }
+            }
+        } catch (_: Exception) {
+            storedFile.delete()
+            return
+        }
+
         var committed = false
         try {
             synchronized(lock) {
-                if (!imageDirectory.exists() && !imageDirectory.mkdirs()) return
-                val fingerprint = digestFile(sourceFile) ?: return
                 val now = System.currentTimeMillis()
-                if (isRecentDuplicate(database, fingerprint, now)) return
-
-                val extension = sourceFile.extension.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "img"
-                val destination = File(imageDirectory, "${UUID.randomUUID()}.$extension")
-                storedFile = destination
-                FileInputStream(sourceFile).use { input ->
-                    FileOutputStream(destination).use { output -> input.copyTo(output) }
-                }
+                if (isRecentDuplicate(database, fingerprint, now)) return@synchronized
                 val values = ContentValues().apply {
                     put("id", UUID.randomUUID().toString())
                     put("type", TYPE_IMAGE)
-                    put("image_path", destination.absolutePath)
+                    put("image_path", storedFile.absolutePath)
                     put("mime_type", mimeType)
                     put("timestamp", now)
                     put("source", source.ifBlank { LOCAL_SOURCE })
                     put("pinned", 0)
                     put("fingerprint", fingerprint)
                 }
-                if (database.insert(TABLE, null, values) == -1L) {
-                    destination.delete()
-                    return
-                }
+                if (database.insert(TABLE, null, values) == -1L) return@synchronized
                 committed = true
                 prune(database)
             }
         } catch (_: Exception) {
-            if (!committed) storedFile?.delete()
-            // History storage must never interfere with clipboard synchronization.
+            // Keep a committed file if pruning fails; the database still references it.
         }
+        if (!committed) storedFile.delete()
     }
 
     fun getEntries(pinnedOnly: Boolean, typeFilter: String): List<ClipboardHistoryEntry> {
