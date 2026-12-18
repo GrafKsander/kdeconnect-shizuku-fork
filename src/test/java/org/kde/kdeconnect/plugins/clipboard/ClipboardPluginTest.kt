@@ -95,7 +95,7 @@ class ClipboardPluginTest {
         Assert.assertTrue(clipboardPlugin.onPacketReceived(packet))
 
         // Verify that the clipboard content is updated
-        verify(exactly = 1) { clipboardListener.setText(content) }
+        verify(exactly = 1) { clipboardListener.setText(content, "Test device") }
     }
 
     @Test
@@ -112,7 +112,7 @@ class ClipboardPluginTest {
         Assert.assertFalse(clipboardPlugin.onPacketReceived(packet))
 
         // Verify that the clipboard content is NOT updated
-        verify(exactly = 0) { clipboardListener.setText(content) }
+        verify(exactly = 0) { clipboardListener.setText(content, "Test device") }
     }
 
     @Test(expected = UnsupportedOperationException::class)
