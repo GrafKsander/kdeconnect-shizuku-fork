@@ -93,6 +93,7 @@ class ClipboardImagePlugin : Plugin() {
             receivedTransferOrder.poll()?.let(receivedTransferIds::remove)
         }
 
+        ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=packet_accepted id=${transferId.take(8)} mime=$mimeType size=${np.payloadSize}")
         try {
             worker.execute {
                 receiveImage(np, transferId, mimeType, expectedSha256)
@@ -106,7 +107,11 @@ class ClipboardImagePlugin : Plugin() {
     }
 
     private fun sendImage(file: File, mimeType: String, transferId: String) {
-        if (!file.isFile || file.length() <= 0L || file.length() > MAX_IMAGE_SIZE) return
+        if (!file.isFile || file.length() <= 0L || file.length() > MAX_IMAGE_SIZE) {
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=send stage=source_rejected id=${transferId.take(8)}")
+            return
+        }
+        ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=send stage=begin id=${transferId.take(8)} mime=$mimeType size=${file.length()}")
 
         val payload = try {
             NetworkPacket.Payload(FileInputStream(file), file.length())
@@ -128,11 +133,13 @@ class ClipboardImagePlugin : Plugin() {
                 override fun onSuccess() {
                     // The LAN link streams payloads asynchronously and owns their lifetime.
                     // Closing here would truncate the image immediately after sending its header.
+                    ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=send stage=queued id=${transferId.take(8)}")
                     Log.d(TAG, "Clipboard image packet queued for " + device.name)
                 }
 
                 override fun onFailure(e: Throwable) {
                     payload.close()
+                    ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=send stage=failed id=${transferId.take(8)} error=${e.javaClass.simpleName}")
                     Log.w(TAG, "Clipboard image send failed to " + device.name, e)
                 }
             })
@@ -157,6 +164,7 @@ class ClipboardImagePlugin : Plugin() {
         val directory = File(context.cacheDir, "clipboard-images/received")
         val target = File(directory, "received-" + UUID.randomUUID() + "." + extension)
 
+        ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=save_begin id=${transferId.take(8)} mime=$mimeType expectedSize=${packet.payloadSize}")
         try {
             if (!directory.exists() && !directory.mkdirs()) {
                 throw IllegalStateException("Cannot create received image cache")
@@ -191,17 +199,20 @@ class ClipboardImagePlugin : Plugin() {
                 throw IllegalStateException("Received image checksum does not match")
             }
 
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=file_verified id=${transferId.take(8)} size=$received checksum=ok")
             val uri: Uri = FileProvider.getUriForFile(
                 context,
                 BuildConfig.APPLICATION_ID + ".fileprovider",
                 target
             )
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=uri_created id=${transferId.take(8)}")
             ClipboardListener.instance(context).setImage(uri, mimeType, transferId)
             cleanupReceivedImages(directory, target)
             Log.i(TAG, "Received clipboard image (" + received + " bytes) from " + device.name)
         } catch (error: Exception) {
             target.delete()
             receivedTransferIds.remove(transferId)
+            ImageDiagnosticLog.record(context, "IMAGE_FLOW direction=receive stage=failed id=${transferId.take(8)} error=${error.javaClass.simpleName}")
             Log.w(TAG, "Clipboard image receive failed", error)
         } finally {
             payload.close()
