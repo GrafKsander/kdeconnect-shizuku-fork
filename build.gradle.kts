@@ -35,6 +35,25 @@ kotlin {
     }
 }
 
+val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("KEY_ALIAS")
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+
+val releaseSigningValues = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+)
+val hasReleaseSigningConfig = releaseSigningValues.all { !it.isNullOrBlank() }
+val hasPartialReleaseSigningConfig =
+    releaseSigningValues.any { !it.isNullOrBlank() } && !hasReleaseSigningConfig
+
+if (hasPartialReleaseSigningConfig) {
+    throw GradleException("Release signing is partially configured. Provide all four signing environment variables.")
+}
+
 android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
@@ -81,6 +100,15 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (hasReleaseSigningConfig) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+                storeType = "JKS"
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -93,6 +121,9 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     lint {
