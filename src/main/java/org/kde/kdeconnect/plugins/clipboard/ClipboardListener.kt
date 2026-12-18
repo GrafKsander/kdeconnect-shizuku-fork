@@ -732,19 +732,29 @@ class ClipboardListener {
 
     @JvmOverloads
     fun setText(text: String?, source: String = "KDE Connect") {
-        if (this::cm.isInitialized) {
-            if (text == currentContent) return
-            if (!text.isNullOrBlank()) ClipboardHistoryRepository.get(context).addText(text, source)
-            updateTimestamp = System.currentTimeMillis()
-            currentContent = text
-            currentContentType = ClipboardContentType.Text
-            cm.setPrimaryClip(ClipData.newPlainText(null, text))
+        if (text == currentContent) return
+        if (!text.isNullOrBlank()) ClipboardHistoryRepository.get(context).addText(text, source)
+        if (!this::cm.isInitialized) {
+            mainHandler.post { applyReceivedText(text) }
+            return
         }
+        applyReceivedText(text)
+    }
+
+    private fun applyReceivedText(text: String?) {
+        if (!this::cm.isInitialized || text == currentContent) return
+        updateTimestamp = System.currentTimeMillis()
+        currentContent = text
+        currentContentType = ClipboardContentType.Text
+        cm.setPrimaryClip(ClipData.newPlainText(null, text))
     }
 
     /** Restore a history item without creating another history entry. */
     fun restoreText(text: String) {
-        if (!this::cm.isInitialized) return
+        if (!this::cm.isInitialized) {
+            mainHandler.post { restoreText(text) }
+            return
+        }
         updateTimestamp = System.currentTimeMillis()
         currentContent = text
         currentContentType = ClipboardContentType.Text
@@ -754,7 +764,11 @@ class ClipboardListener {
 
     /** Restore a stored image and notify the existing image-sync observers. */
     fun restoreImage(file: File, mimeType: String) {
-        if (!this::cm.isInitialized || !file.isFile) return
+        if (!this::cm.isInitialized) {
+            mainHandler.post { restoreImage(file, mimeType) }
+            return
+        }
+        if (!file.isFile) return
         val uri = FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".fileprovider", file)
         markIncomingImageUri(uri.toString())
         currentContent = null
