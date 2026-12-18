@@ -91,11 +91,11 @@ class ClipboardHistoryFragment : Fragment() {
             contentDescription = "Дополнительные действия"
             setOnClickListener { anchor ->
                 PopupMenu(requireContext(), anchor).apply {
-                    menu.add("Настройки истории").setOnMenuItemClickListener {
+                    this.menu.add("Настройки истории").setOnMenuItemClickListener {
                         openHistorySettings?.invoke()
                         true
                     }
-                    menu.add("Очистить всю историю").setOnMenuItemClickListener {
+                    this.menu.add("Очистить всю историю").setOnMenuItemClickListener {
                         confirmHistoryClear?.invoke()
                         true
                     }
