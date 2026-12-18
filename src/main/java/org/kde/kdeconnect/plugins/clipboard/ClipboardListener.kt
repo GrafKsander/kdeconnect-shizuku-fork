@@ -609,7 +609,6 @@ class ClipboardListener {
     }
 
     private fun publishClipboardImage(file: File, mimeType: String, recordHistory: Boolean = true) {
-        if (recordHistory) ClipboardHistoryRepository.get(context).addImage(file, mimeType, ClipboardHistoryRepository.LOCAL_SOURCE)
         val transferId = UUID.randomUUID().toString()
         imageObservers.forEach { observer ->
             runCatching {
@@ -618,6 +617,7 @@ class ClipboardListener {
                 Log.w(TAG, "Clipboard image observer failed", error)
             }
         }
+        if (recordHistory) ClipboardHistoryRepository.get(context).addImage(file, mimeType, ClipboardHistoryRepository.LOCAL_SOURCE)
     }
 
     private fun imageExtension(mimeType: String?): String? = when (mimeType?.lowercase(Locale.ROOT)) {
