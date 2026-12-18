@@ -588,6 +588,7 @@ class ClipboardListener {
                         target.delete()
                     }
                 } catch (error: Throwable) {
+                    runCatching { input.close() }
                     target.delete()
                     imageCopyAttempts.remove(uriKey)
                     imageDiag("IMAGE_DIAG source=manual-image-copy result=failure error=${error.javaClass.simpleName}", warning = true)
