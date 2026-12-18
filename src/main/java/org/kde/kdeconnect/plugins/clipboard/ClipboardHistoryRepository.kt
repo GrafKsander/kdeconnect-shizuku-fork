@@ -102,7 +102,8 @@ class ClipboardHistoryRepository private constructor(context: Context) :
         ) return
 
         val fingerprint = digestFile(sourceFile) ?: return
-        if (!imageDirectory.exists() && !imageDirectory.mkdirs()) return
+        if (!imageDirectory.exists()) imageDirectory.mkdirs()
+        if (!imageDirectory.isDirectory) return
         val extension = sourceFile.extension.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "img"
         val storedFile = File(imageDirectory, "${UUID.randomUUID()}.$extension")
         try {
