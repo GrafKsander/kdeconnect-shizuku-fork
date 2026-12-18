@@ -64,7 +64,6 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.ui.compose.KdeTheme
-import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,7 +86,6 @@ class ClipboardHistoryFragment : Fragment() {
             textSize = 24f
             gravity = android.view.Gravity.CENTER
             minWidth = (48 * resources.displayMetrics.density).toInt()
-            setTextColor(MaterialColors.getColor(requireView(), com.google.android.material.R.attr.colorPrimary))
             contentDescription = "Дополнительные действия"
             setOnClickListener { anchor ->
                 PopupMenu(requireContext(), anchor).apply {
@@ -162,11 +160,12 @@ private fun ClipboardHistoryScreen(
     }
 
     LaunchedEffect(selectedTab, selectedFilter) { refresh() }
+    val primaryColor = MaterialTheme.colorScheme.primary.toArgb()
     SideEffect {
         onRegisterActions(
             { showSettings = true },
             { confirmClear = true },
-            MaterialTheme.colorScheme.primary.toArgb()
+            primaryColor
         )
     }
 
