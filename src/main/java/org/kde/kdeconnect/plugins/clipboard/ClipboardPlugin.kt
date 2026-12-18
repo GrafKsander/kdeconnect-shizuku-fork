@@ -43,7 +43,7 @@ class ClipboardPlugin : Plugin() {
         val content = np.getString("content")
         when (np.type) {
             (PACKET_TYPE_CLIPBOARD) -> {
-                ClipboardListener.instance(context).setText(content)
+                ClipboardListener.instance(context).setText(content, device.name)
                 return true
             }
             (PACKET_TYPE_CLIPBOARD_CONNECT) -> {
@@ -53,7 +53,7 @@ class ClipboardPlugin : Plugin() {
                     return false
                 }
                 if ("content" in np) { // change clipboard if content is in NetworkPacket
-                    ClipboardListener.instance(context).setText(content)
+                    ClipboardListener.instance(context).setText(content, device.name)
                 }
                 return true
             }
