@@ -49,6 +49,7 @@ class ClipboardPluginTest {
 
         device = mockk {
             every { deviceId } returns "testDevice"
+            every { name } returns "Test device"
             every { sendPacket(any()) } answers {
                 packet = arg<NetworkPacket>(0)
             }
@@ -77,7 +78,7 @@ class ClipboardPluginTest {
         Assert.assertTrue(clipboardPlugin.onPacketReceived(packet))
 
         // Verify that the clipboard content has been set
-        verify(exactly = 1) { clipboardListener.setText(content) }
+        verify(exactly = 1) { clipboardListener.setText(content, "Test device") }
     }
 
     @Test
