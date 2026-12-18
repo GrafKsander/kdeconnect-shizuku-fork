@@ -5,8 +5,8 @@ package org.kde.kdeconnect.plugins.clipboard
 
 import android.content.ContentValues
 import android.content.Context
-import android.writableDatabase.sqlite.SQLiteDatabase
-import android.writableDatabase.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
