@@ -31,6 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -53,6 +54,7 @@ class ClipboardListener {
     private val observers: HashSet<ClipboardObserver> = HashSet()
     private val imageObservers = CopyOnWriteArraySet<ClipboardImageObserver>()
     private val incomingImageUris = ConcurrentHashMap<String, Long>()
+    private val imageCopyAttempts = ConcurrentHashMap<String, Long>()
 
     private val context: Context
     var currentContent: String? = null
@@ -450,6 +452,12 @@ class ClipboardListener {
                 return
             }
             diagnoseClip("app-main", clip, context.packageName)
+            val imageMimeType = (0 until clip.description.mimeTypeCount)
+                .map { index -> clip.description.getMimeType(index) }
+                .firstOrNull { it.startsWith("image/") }
+            if (item.uri != null && imageMimeType != null && shizukuService == null) {
+                copyClipboardImageFromApp(item.uri, imageMimeType)
+            }
             // Do not coerce a URI-only image clip to its textual content:// string.
             // The image must be read as binary data, not propagated as clipboard text.
             val content = item.text?.toString()
@@ -478,12 +486,7 @@ class ClipboardListener {
             return
         }
         val directory = File(context.cacheDir, "clipboard-images")
-        val extension = when (mimeType?.lowercase(Locale.ROOT)) {
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            "image/gif" -> "gif"
-            else -> "jpg"
-        }
+        val extension = imageExtension(mimeType) ?: "jpg"
         val target = File(directory, "clipboard-${System.currentTimeMillis()}.$extension")
         try {
             if (!directory.exists() && !directory.mkdirs()) {
@@ -503,15 +506,8 @@ class ClipboardListener {
             }
             if (result == "ok" && target.exists() && target.length() > 0L) {
                 val normalizedMimeType = mimeType?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
-                val transferId = UUID.randomUUID().toString()
                 imageDiag("IMAGE_DIAG source=image-copy result=success bytesRead=${target.length()} file=${target.name}")
-                imageObservers.forEach { observer ->
-                    runCatching {
-                        observer.clipboardImageAvailable(target, normalizedMimeType, transferId)
-                    }.onFailure { error ->
-                        Log.w(TAG, "Clipboard image observer failed", error)
-                    }
-                }
+                publishClipboardImage(target, normalizedMimeType)
             } else {
                 imageDiag("IMAGE_DIAG source=image-copy result=$result bytesRead=${target.length()}", warning = true)
                 target.delete()
@@ -520,6 +516,100 @@ class ClipboardListener {
             target.delete()
             imageDiag("IMAGE_DIAG source=image-copy result=failure error=${t.javaClass.simpleName}", warning = true)
         }
+    }
+
+    private fun copyClipboardImageFromApp(uri: Uri, mimeType: String) {
+        val uriKey = uri.toString()
+        val now = System.currentTimeMillis()
+        imageCopyAttempts.entries.forEach { entry ->
+            if (now - entry.value > IMAGE_COPY_ATTEMPT_TTL_MS) {
+                imageCopyAttempts.remove(entry.key, entry.value)
+            }
+        }
+        if (imageCopyAttempts.containsKey(uriKey)) return
+
+        val input = try {
+            context.contentResolver.openInputStream(uri)
+        } catch (error: Throwable) {
+            imageDiag("IMAGE_DIAG source=manual-image-copy result=failure error=${error.javaClass.simpleName}", warning = true)
+            null
+        } ?: return
+
+        if (imageCopyAttempts.putIfAbsent(uriKey, now) != null) {
+            input.close()
+            return
+        }
+
+        val extension = imageExtension(mimeType) ?: "img"
+        val directory = File(context.cacheDir, "clipboard-images")
+        val target = File(directory, "clipboard-manual-${now}.${extension}")
+        try {
+            imageCopyWorker.execute {
+                try {
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IllegalStateException("Cannot create clipboard image cache")
+                    }
+                    directory.listFiles()?.filter { it.isFile }
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.drop(10)
+                        ?.forEach { it.delete() }
+
+                    var copied = 0L
+                    input.use { source ->
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                copied += count.toLong()
+                                if (copied > MAX_CLIPBOARD_IMAGE_SIZE) {
+                                    throw IllegalStateException("Clipboard image exceeds size limit")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        }
+                    }
+
+                    if (copied <= 0L) {
+                        throw IllegalStateException("Clipboard image is empty")
+                    }
+                    imageDiag("IMAGE_DIAG source=manual-image-copy result=success bytesRead=$copied file=${target.name}")
+                    publishClipboardImage(target, mimeType)
+                } catch (error: Throwable) {
+                    target.delete()
+                    imageDiag("IMAGE_DIAG source=manual-image-copy result=failure error=${error.javaClass.simpleName}", warning = true)
+                }
+            }
+        } catch (error: RuntimeException) {
+            input.close()
+            imageCopyAttempts.remove(uriKey)
+            imageDiag("IMAGE_DIAG source=manual-image-copy result=queue_failure", warning = true)
+        }
+    }
+
+    private fun publishClipboardImage(file: File, mimeType: String) {
+        val transferId = UUID.randomUUID().toString()
+        imageObservers.forEach { observer ->
+            runCatching {
+                observer.clipboardImageAvailable(file, mimeType, transferId)
+            }.onFailure { error ->
+                Log.w(TAG, "Clipboard image observer failed", error)
+            }
+        }
+    }
+
+    private fun imageExtension(mimeType: String?): String? = when (mimeType?.lowercase(Locale.ROOT)) {
+        "image/jpeg", "image/jpg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/bmp" -> "bmp"
+        "image/heic" -> "heic"
+        "image/heif" -> "heif"
+        "image/avif" -> "avif"
+        else -> null
     }
 
     fun registerImageObserver(observer: ClipboardImageObserver) {
@@ -630,6 +720,8 @@ class ClipboardListener {
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
         private const val INCOMING_IMAGE_URI_TTL_MS = 10 * 60 * 1000L
         private const val MAX_INCOMING_IMAGE_URIS = 64
+        private const val IMAGE_COPY_ATTEMPT_TTL_MS = 10_000L
+        private const val MAX_CLIPBOARD_IMAGE_SIZE = 128L * 1024L * 1024L
 
         private var _instance: ClipboardListener? = null
 
