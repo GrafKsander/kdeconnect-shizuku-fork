@@ -147,7 +147,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 }
 
                 MENU_ENTRY_HISTORY -> {
-                    mCurrentDevice = null
                     preferences.edit { putString(STATE_SELECTED_DEVICE, null) }
                     setContentFragment(ClipboardHistoryFragment())
                 }
