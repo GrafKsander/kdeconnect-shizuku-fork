@@ -1,4 +1,4 @@
-# Validation run for the clipboard image transfer implementation in development.
+# Validation run for clipboard image transfer and focused diagnostics in development.
 name: Clipboard image diagnostics
 
 on:
