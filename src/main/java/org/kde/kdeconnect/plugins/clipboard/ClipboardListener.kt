@@ -22,6 +22,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
 import org.kde.kdeconnect_tp.BuildConfig
 import rikka.shizuku.Shizuku
@@ -130,6 +131,9 @@ class ClipboardListener {
                 updateTimestamp = System.currentTimeMillis()
                 currentContent = text
                 currentContentType = contentType
+                if (contentType != ClipboardContentType.Password) {
+                    ClipboardHistoryRepository.get(context).addText(text, ClipboardHistoryRepository.LOCAL_SOURCE)
+                }
 
                 val snapshot = observers.toList()
                 for (observer in snapshot) {
@@ -468,6 +472,9 @@ class ClipboardListener {
             if (content == currentContent && contentType == currentContentType) {
                 return
             }
+            if (contentType != ClipboardContentType.Password) {
+                ClipboardHistoryRepository.get(context).addText(content, ClipboardHistoryRepository.LOCAL_SOURCE)
+            }
             updateTimestamp = System.currentTimeMillis()
             currentContent = content
             currentContentType = contentType
@@ -601,7 +608,8 @@ class ClipboardListener {
         }
     }
 
-    private fun publishClipboardImage(file: File, mimeType: String) {
+    private fun publishClipboardImage(file: File, mimeType: String, recordHistory: Boolean = true) {
+        if (recordHistory) ClipboardHistoryRepository.get(context).addImage(file, mimeType, ClipboardHistoryRepository.LOCAL_SOURCE)
         val transferId = UUID.randomUUID().toString()
         imageObservers.forEach { observer ->
             runCatching {
@@ -722,16 +730,37 @@ class ClipboardListener {
         }
     }
 
-    fun setText(text: String?) {
+    fun setText(text: String?, source: String = "KDE Connect") {
         if (this::cm.isInitialized) {
-            if (text == currentContent) {
-                return
-            }
+            if (text == currentContent) return
+            if (!text.isNullOrBlank()) ClipboardHistoryRepository.get(context).addText(text, source)
             updateTimestamp = System.currentTimeMillis()
             currentContent = text
             currentContentType = ClipboardContentType.Text
             cm.setPrimaryClip(ClipData.newPlainText(null, text))
         }
+    }
+
+    /** Restore a history item without creating another history entry. */
+    fun restoreText(text: String) {
+        if (!this::cm.isInitialized) return
+        updateTimestamp = System.currentTimeMillis()
+        currentContent = text
+        currentContentType = ClipboardContentType.Text
+        cm.setPrimaryClip(ClipData.newPlainText(null, text))
+        observers.toList().forEach { it.clipboardChanged(text, ClipboardContentType.Text) }
+    }
+
+    /** Restore a stored image and notify the existing image-sync observers. */
+    fun restoreImage(file: File, mimeType: String) {
+        if (!this::cm.isInitialized || !file.isFile) return
+        val uri = FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".fileprovider", file)
+        markIncomingImageUri(uri.toString())
+        currentContent = null
+        currentContentType = ClipboardContentType.Text
+        updateTimestamp = System.currentTimeMillis()
+        cm.setPrimaryClip(ClipData(ClipDescription("KDE Connect image", arrayOf(mimeType)), ClipData.Item(uri)))
+        publishClipboardImage(file, mimeType, recordHistory = false)
     }
 
     companion object {
