@@ -1,17 +1,13 @@
-# Validation run for clipboard image transfer, source identity fix, and focused diagnostics in development.
-name: Clipboard image diagnostics
+name: KDE Connect release signing validation
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - apk-build
 
 permissions:
   contents: read
 
 jobs:
-  build-diagnostic-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout development source
@@ -30,15 +26,46 @@ jobs:
         with:
           packages: "platforms;android-37.0 platform-tools"
 
-      - name: Build and test diagnostic APK
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --console=plain assembleDebug testDebugUnitTest lintDebug
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing GitHub secret KEYSTORE_BASE64}"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kdeconnect-release.jks"
+          chmod 600 "$RUNNER_TEMP/kdeconnect-release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/kdeconnect-release.jks" >> "$GITHUB_ENV"
 
-      - name: Upload diagnostic APK
+      - name: Build and test signed release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_PASSWORD:?Missing GitHub secret KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing GitHub secret KEY_ALIAS}"
+          : "${KEY_PASSWORD:?Missing GitHub secret KEY_PASSWORD}"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --console=plain assembleRelease testDebugUnitTest lintDebug
+
+      - name: Verify release APK signature
+        run: |
+          set -euo pipefail
+          APK="$(find build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: kdeconnect-clipboard-diagnostics-${{ github.run_number }}
-          path: build/outputs/apk/debug/*.apk
+          name: kdeconnect-release-${{ github.run_number }}
+          path: build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kdeconnect-release.jks"
