@@ -84,6 +84,12 @@ class ClipboardHistoryFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         (activity as? MainActivity)?.supportActionBar?.setTitle("История буфера обмена")
         (activity as? MainActivity)?.supportActionBar?.subtitle = null
+        (activity as? MainActivity)?.supportActionBar?.setDisplayShowTitleEnabled(false)
+    }
+
+    override fun onDestroyView() {
+        (activity as? MainActivity)?.supportActionBar?.setDisplayShowTitleEnabled(true)
+        super.onDestroyView()
     }
 }
 
@@ -120,16 +126,21 @@ private fun ClipboardHistoryScreen() {
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TabRow(selectedTabIndex = selectedTab, modifier = Modifier.weight(1f)) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Все") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Закреплённые") })
-            }
+            Text(
+                "История буфера обмена",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
             androidx.compose.foundation.layout.Box {
                 IconButton(onClick = { overflowExpanded = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Дополнительные действия")
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "Дополнительные действия",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
                 DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
                     DropdownMenuItem(
@@ -142,6 +153,11 @@ private fun ClipboardHistoryScreen() {
                     )
                 }
             }
+        }
+
+        TabRow(selectedTabIndex = selectedTab, modifier = Modifier.fillMaxWidth()) {
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Все") })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Закреплённые") })
         }
 
         Row(
