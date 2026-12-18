@@ -505,9 +505,14 @@ class ClipboardListener {
                 remote.copyClipboardImageToFile(descriptor, clipStamp)
             }
             if (result == "ok" && target.exists() && target.length() > 0L) {
-                val normalizedMimeType = mimeType?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                val normalizedMimeType = mimeType?.takeIf { imageExtension(it) != null }
                 imageDiag("IMAGE_DIAG source=image-copy result=success bytesRead=${target.length()} file=${target.name}")
-                publishClipboardImage(target, normalizedMimeType)
+                if (normalizedMimeType != null) {
+                    publishClipboardImage(target, normalizedMimeType)
+                } else {
+                    imageDiag("IMAGE_DIAG source=image-copy result=unsupported_mime", warning = true)
+                    target.delete()
+                }
             } else {
                 imageDiag("IMAGE_DIAG source=image-copy result=$result bytesRead=${target.length()}", warning = true)
                 target.delete()
@@ -576,9 +581,15 @@ class ClipboardListener {
                         throw IllegalStateException("Clipboard image is empty")
                     }
                     imageDiag("IMAGE_DIAG source=manual-image-copy result=success bytesRead=$copied file=${target.name}")
-                    publishClipboardImage(target, mimeType)
+                    if (imageExtension(mimeType) != null) {
+                        publishClipboardImage(target, mimeType)
+                    } else {
+                        imageDiag("IMAGE_DIAG source=manual-image-copy result=unsupported_mime", warning = true)
+                        target.delete()
+                    }
                 } catch (error: Throwable) {
                     target.delete()
+                    imageCopyAttempts.remove(uriKey)
                     imageDiag("IMAGE_DIAG source=manual-image-copy result=failure error=${error.javaClass.simpleName}", warning = true)
                 }
             }

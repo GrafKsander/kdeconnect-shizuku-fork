@@ -71,6 +71,7 @@ class ClipboardImagePlugin : Plugin() {
         if (payload == null ||
             transferId.isBlank() ||
             transferId.length > MAX_TRANSFER_ID_LENGTH ||
+            np.getString("sourceDeviceId") != device.deviceId ||
             extensionForMimeType(mimeType) == null ||
             expectedSha256.length != SHA256_HEX_LENGTH ||
             expectedSha256.any { it !in "0123456789abcdef" } ||
@@ -179,6 +180,9 @@ class ClipboardImagePlugin : Plugin() {
                 output.flush()
             }
 
+            if (received <= 0L) {
+                throw IllegalStateException("Received image is empty")
+            }
             if (packet.payloadSize > 0L && received != packet.payloadSize) {
                 throw IllegalStateException("Received image size does not match packet")
             }
