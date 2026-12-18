@@ -660,17 +660,24 @@ class ClipboardListener {
 
     fun setImage(uri: Uri, mimeType: String, transferId: String) {
         mainHandler.post {
+            val shortId = transferId.take(8)
             if (!this::cm.isInitialized) {
+                imageDiag("IMAGE_FLOW direction=receive stage=clipboard_failed id=$shortId error=manager_uninitialized", warning = true)
                 Log.w(TAG, "Clipboard manager is not initialized; received image was not applied")
                 return@post
             }
-            markIncomingImageUri(uri.toString())
-            currentContent = null
-            currentContentType = ClipboardContentType.Text
-            updateTimestamp = System.currentTimeMillis()
-            val description = ClipDescription("KDE Connect image", arrayOf(mimeType))
-            cm.setPrimaryClip(ClipData(description, ClipData.Item(uri)))
-            imageDiag("IMAGE_DIAG source=image-receive result=clipboard_set transferId=$transferId")
+            try {
+                markIncomingImageUri(uri.toString())
+                currentContent = null
+                currentContentType = ClipboardContentType.Text
+                updateTimestamp = System.currentTimeMillis()
+                val description = ClipDescription("KDE Connect image", arrayOf(mimeType))
+                cm.setPrimaryClip(ClipData(description, ClipData.Item(uri)))
+                imageDiag("IMAGE_FLOW direction=receive stage=clipboard_set id=$shortId mime=$mimeType")
+            } catch (error: Throwable) {
+                imageDiag("IMAGE_FLOW direction=receive stage=clipboard_failed id=$shortId error=${error.javaClass.simpleName}", warning = true)
+                Log.w(TAG, "Could not apply received image to clipboard", error)
+            }
         }
     }
 
