@@ -730,6 +730,7 @@ class ClipboardListener {
         }
     }
 
+    @JvmOverloads
     fun setText(text: String?, source: String = "KDE Connect") {
         if (this::cm.isInitialized) {
             if (text == currentContent) return
