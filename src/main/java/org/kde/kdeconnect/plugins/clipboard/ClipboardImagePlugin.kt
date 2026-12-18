@@ -126,8 +126,9 @@ class ClipboardImagePlugin : Plugin() {
 
             device.sendPacket(packet, object : SendPacketStatusCallback() {
                 override fun onSuccess() {
-                    payload.close()
-                    Log.d(TAG, "Clipboard image sent to " + device.name)
+                    // The LAN link streams payloads asynchronously and owns their lifetime.
+                    // Closing here would truncate the image immediately after sending its header.
+                    Log.d(TAG, "Clipboard image packet queued for " + device.name)
                 }
 
                 override fun onFailure(e: Throwable) {
