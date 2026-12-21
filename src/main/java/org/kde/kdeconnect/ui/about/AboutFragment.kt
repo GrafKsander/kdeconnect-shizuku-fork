@@ -38,11 +38,10 @@ class AboutFragment : Fragment() {
                 requireContext().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
                     val imageLog = ImageDiagnosticLog.read(requireContext())
                     val lanLog = LanDiscoveryDiagnosticLog.read(requireContext())
-                    it.write("=== LAN discovery diagnostics ===\\n")
-                    it.write(if (lanLog.isBlank()) "No LAN discovery diagnostics recorded yet.\\n" else lanLog)
-                    it.write("\\n=== Clipboard image diagnostics ===\\n")
-                    it.write(if (imageLog.isBlank()) "No clipboard image diagnostics recorded yet.\\n" else imageLog)
-                    it.write(if (log.isBlank()) "No clipboard image diagnostics recorded yet.\n" else log)
+                    it.write("=== LAN discovery diagnostics ===\n")
+                    it.write(if (lanLog.isBlank()) "No LAN discovery diagnostics recorded yet.\n" else lanLog)
+                    it.write("\n=== Clipboard image diagnostics ===\n")
+                    it.write(if (imageLog.isBlank()) "No clipboard image diagnostics recorded yet.\n" else imageLog)
                 }
             } catch (_: Exception) {
                 // The system document provider may reject or lose access to the destination.
