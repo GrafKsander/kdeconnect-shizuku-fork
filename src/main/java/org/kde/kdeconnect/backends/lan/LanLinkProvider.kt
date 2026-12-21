@@ -109,11 +109,13 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         try {
             identityPacket = NetworkPacket.unserialize(message)
         } catch (e: SerializationException) {
+            LanDiscoveryDiagnosticLog.record(context, "Rejected malformed UDP/TCP identity packet: ${e.message}", "invalid-identity", 30_000L)
             Log.w("KDE/LanLinkProvider", "Invalid identity packet received: ${e.message}")
             return null
         }
 
         if (!DeviceInfo.isValidIdentityPacket(identityPacket)) {
+            LanDiscoveryDiagnosticLog.record(context, "Rejected identity packet: required KDE Connect identity fields are invalid.", "invalid-identity-fields", 30_000L)
             Log.w("KDE/LanLinkProvider", "Invalid identity packet received.")
             return null
         }
@@ -132,6 +134,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
 
         val deviceTrusted = TrustedDevices.isTrustedDevice(context, deviceId)
         if (!deviceTrusted && !TrustedNetworkHelper.isTrustedNetwork(context)) {
+            LanDiscoveryDiagnosticLog.record(context, "Ignored identity from $deviceId: current network is not marked trusted.", "untrusted-network", 60_000L)
             Log.i("KDE/LanLinkProvider", "Ignoring identity packet because the device is not trusted and I'm not on a trusted network.")
             return null
         }
@@ -242,6 +245,12 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         val (identityPacket, deviceTrusted) = unserializeReceivedIdentityPacket(message)
             ?: return
 
+        LanDiscoveryDiagnosticLog.record(
+            context,
+            "UDP identity received from ${identityPacket.getString("deviceName")} (${identityPacket.getString("deviceId")}) at ${address.hostAddress}.",
+            "udp:${identityPacket.getString("deviceId")}",
+            300_000L
+        )
         Log.i("KDE/LanLinkProvider", "Broadcast identity packet received from ${identityPacket.getString("deviceName")}")
 
         val tcpPort = identityPacket.getInt("tcpPort", MIN_PORT)
@@ -252,6 +261,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
 
         var socket: Socket? = null
         try {
+            LanDiscoveryDiagnosticLog.record(context, "Connecting to ${address.hostAddress}:$tcpPort for device ${identityPacket.getString("deviceId")}.")
             socket = SocketFactory.getDefault().createSocket(address, tcpPort)
             configureSocket(socket)
 
@@ -267,8 +277,10 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             identityPacketReceived(identityPacket, socket, ConnectionStarted.Remotely, deviceTrusted)
             socket = null // The SSL socket now owns the underlying socket, or it was rejected and closed.
         } catch (e: IOException) {
+            LanDiscoveryDiagnosticLog.record(context, "TCP connection from UDP discovery failed for ${address.hostAddress}:$tcpPort: ${e.javaClass.simpleName}: ${e.message}")
             Log.e("LanLinkProvider", "Exception receiving incoming UDP connection", e)
         } catch (e: CertificateException) {
+            LanDiscoveryDiagnosticLog.record(context, "TLS certificate processing failed for ${address.hostAddress}: ${e.message}")
             Log.e("LanLinkProvider", "Exception receiving incoming UDP connection", e)
         } catch (e: SerializationException) {
             Log.e("LanLinkProvider", "Exception receiving incoming UDP connection", e)
@@ -325,6 +337,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             return
         }
 
+        LanDiscoveryDiagnosticLog.record(context, "Starting TLS handshake with device $deviceId (trusted=$deviceTrusted, connectionStarted=$connectionStarted).")
         Log.i("KDE/LanLinkProvider", "Starting SSL handshake with $deviceId trusted:$deviceTrusted")
 
         // If I'm the TCP server I will be the SSL client and vice-versa.
@@ -368,12 +381,14 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
                     }
                     val certificate = event.peerCertificates[0]
                     val deviceInfo = DeviceInfo.fromIdentityPacketAndCert(secureIdentityPacket, certificate)
+                    LanDiscoveryDiagnosticLog.record(context, "TLS handshake succeeded with '${deviceInfo.name}' ($deviceId), mode=$mode, cipher=${event.cipherSuite}.")
                     Log.i("KDE/LanLinkProvider", "Handshake as $mode successful with ${deviceInfo.name} secured with ${event.cipherSuite}")
                     addOrUpdateLink(sslSocket, deviceInfo)
                 } catch (e: SerializationException) {
                     Log.e("KDE/LanLinkProvider", "Remote device doesn't correctly implement protocol version 8", e)
                     sslSocket.closeSafe()
                 } catch (e: IOException) {
+                    LanDiscoveryDiagnosticLog.record(context, "TLS/protocol handshake failed with $deviceId: ${e.javaClass.simpleName}: ${e.message}")
                     Log.e("KDE/LanLinkProvider", "Handshake as $mode failed with $deviceId", e)
                     sslSocket.closeSafe()
                 }
@@ -382,7 +397,13 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
 
         //Handshake is blocking, so do it on another thread and free this thread to keep receiving new connection
         Log.d("LanLinkProvider", "Starting handshake")
-        sslSocket.startHandshake()
+        try {
+            sslSocket.startHandshake()
+            LanDiscoveryDiagnosticLog.record(context, "TLS socket handshake completed for $deviceId.")
+        } catch (e: IOException) {
+            LanDiscoveryDiagnosticLog.record(context, "TLS socket handshake failed for $deviceId: ${e.javaClass.simpleName}: ${e.message}")
+            throw e
+        }
         Log.d("LanLinkProvider", "Handshake done")
     }
 
@@ -435,8 +456,10 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             newUdpServer.broadcast = true
             newUdpServer.bind(InetSocketAddress(UDP_PORT))
             udpServer = newUdpServer
+            LanDiscoveryDiagnosticLog.record(context, "UDP listener bound on 0.0.0.0:$UDP_PORT.")
         } catch (e: SocketException) {
             // We ignore this exception and continue without being able to receive broadcasts instead of crashing the app.
+            LanDiscoveryDiagnosticLog.record(context, "UDP listener bind failed on port $UDP_PORT: ${e.javaClass.simpleName}: ${e.message}")
             Log.e("LanLinkProvider", "Error binding udp server. We can send udp broadcasts but not receive them", e)
             newUdpServer?.closeSafe()
             return
@@ -475,7 +498,9 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         try {
             newTcpServer = openServerSocketOnFreePort(MIN_PORT)
             tcpServer = newTcpServer
+            LanDiscoveryDiagnosticLog.record(context, "TCP listener bound on 0.0.0.0:${newTcpServer.localPort}.")
         } catch (e: IOException) {
+            LanDiscoveryDiagnosticLog.record(context, "TCP listener bind failed: ${e.javaClass.simpleName}: ${e.message}")
             Log.e("LanLinkProvider", "Error opening tcp server", e)
             return
         }
@@ -483,6 +508,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             while (!isStopped) {
                 try {
                     val socket = newTcpServer.accept()
+                    LanDiscoveryDiagnosticLog.record(context, "Incoming TCP connection from ${socket.inetAddress.hostAddress}:${socket.port}.", "tcp:${socket.inetAddress.hostAddress}", 1_000L)
                     configureSocket(socket)
                     ThreadHelper.runOnNewThread {
                         try {
@@ -506,6 +532,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
     private fun broadcastUdpIdentityPacket(network: Network?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+            LanDiscoveryDiagnosticLog.record(context, "UDP broadcast skipped: ACCESS_LOCAL_NETWORK permission is not granted.", "missing-local-network-permission", 60_000L)
             Log.w("LanLinkProvider", "Will not UDP broadcast, missing ACCESS_LOCAL_NETWORK permission")
             return
         }
@@ -514,6 +541,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             if (TrustedNetworkHelper.isTrustedNetwork(context)) {
                 ipList.add(InetAddress.getByName("255.255.255.255")) // Default: broadcast.
             } else {
+                LanDiscoveryDiagnosticLog.record(context, "UDP broadcast skipped: current network is not marked trusted.", "untrusted-broadcast-network", 60_000L)
                 Log.i("LanLinkProvider", "Current network isn't trusted, not broadcasting")
             }
             updateCustomDevicesList()
@@ -580,6 +608,10 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
     override fun onStart() {
         //Log.i("KDE/LanLinkProvider", "onStart");
         isStopped = false
+        LanDiscoveryDiagnosticLog.record(
+            context,
+            "LAN provider starting. trustedNetwork=${TrustedNetworkHelper.isTrustedNetwork(context)}, localNetworkPermission=${Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED}."
+        )
 
         updateCustomDevicesList()
         customDevicePreferences.registerOnSharedPreferenceChangeListener(customDeviceListener)
