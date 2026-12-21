@@ -596,6 +596,12 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         for (ip in ipList) {
             try {
                 socket.send(DatagramPacket(bytes, bytes.size, ip, MIN_PORT))
+                LanDiscoveryDiagnosticLog.record(
+                    context,
+                    "UDP identity broadcast sent to $ip:$MIN_PORT.",
+                    "udp-send:$ip",
+                    300_000L
+                )
                 //Log.i("KDE/LanLinkProvider","Udp identity packet sent to address "+client);
             } catch (e: IOException) {
                 Log.e("KDE/LanLinkProvider", "Sending udp identity packet failed. Invalid address? ($ip)", e)
