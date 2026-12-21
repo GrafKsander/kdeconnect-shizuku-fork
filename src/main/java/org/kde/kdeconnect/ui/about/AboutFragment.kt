@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
 import org.kde.kdeconnect.plugins.clipboard.ImageDiagnosticLog
+import org.kde.kdeconnect.backends.lan.LanDiscoveryDiagnosticLog
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect.ui.compose.screen.about.AboutScreen
 import org.kde.kdeconnect_tp.R
@@ -35,7 +36,12 @@ class AboutFragment : Fragment() {
         if (uri != null) {
             try {
                 requireContext().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
-                    val log = ImageDiagnosticLog.read(requireContext())
+                    val imageLog = ImageDiagnosticLog.read(requireContext())
+                    val lanLog = LanDiscoveryDiagnosticLog.read(requireContext())
+                    it.write("=== LAN discovery diagnostics ===\\n")
+                    it.write(if (lanLog.isBlank()) "No LAN discovery diagnostics recorded yet.\\n" else lanLog)
+                    it.write("\\n=== Clipboard image diagnostics ===\\n")
+                    it.write(if (imageLog.isBlank()) "No clipboard image diagnostics recorded yet.\\n" else imageLog)
                     it.write(if (log.isBlank()) "No clipboard image diagnostics recorded yet.\n" else log)
                 }
             } catch (_: Exception) {
@@ -74,7 +80,7 @@ class AboutFragment : Fragment() {
                         },
                         onWebsiteClicked = { openUrl(aboutData.websiteURL) },
                         onExportDiagnosticLog = {
-                            exportDiagnosticLog.launch("kdeconnect-clipboard-image-diagnostics.txt")
+                            exportDiagnosticLog.launch("kdeconnect-diagnostics.txt")
                         },
                     )
                 }
