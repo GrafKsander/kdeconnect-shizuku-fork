@@ -28,8 +28,11 @@ object LanDiscoveryDiagnosticLog {
     ) {
         if (throttleKey != null) {
             val now = SystemClock.elapsedRealtime()
-            val previous = lastRecordedAt.put(throttleKey, now)
-            if (previous != null && now - previous < throttleMs) return
+            synchronized(lastRecordedAt) {
+                val previous = lastRecordedAt[throttleKey]
+                if (previous != null && now - previous < throttleMs) return
+                lastRecordedAt[throttleKey] = now
+            }
         }
 
         synchronized(lock) {
@@ -38,7 +41,7 @@ object LanDiscoveryDiagnosticLog {
                 val file = appContext.getFileStreamPath(FILE_NAME)
                 if (file.exists() && file.length() > MAX_BYTES) {
                     val old = file.readText()
-                    file.writeText(old.takeLast((MAX_BYTES / 2).toInt()))
+                    file.writeText(old.takeLast((MAX_BYTES / 4).toInt()))
                 }
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
                 appContext.openFileOutput(FILE_NAME, Context.MODE_APPEND).bufferedWriter().use {
