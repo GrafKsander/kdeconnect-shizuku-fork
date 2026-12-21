@@ -267,7 +267,20 @@ private fun ClipboardHistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Очистить всю историю?") },
-            text = { Text("Будут удалены все записи, включая закреплённые. Это дейст@Composable
+            text = { Text("Будут удалены все записи, включая закреплённые. Это действие нельзя отменить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    repository.clearAll()
+                    confirmClear = false
+                    refresh()
+                }) { Text("Очистить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+@Composable
 private fun ClipboardHistoryCard(
     entry: ClipboardHistoryEntry,
     onCopy: () -> Unit,
@@ -395,16 +408,6 @@ private fun ClipboardHistoryCard(
                         Text(
                             if (entry.pinned) "📌" else "＋",
                             color = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Удалить")
-                    }
-                }
-            }
-        }
-    }
-}                color = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onDelete) {
