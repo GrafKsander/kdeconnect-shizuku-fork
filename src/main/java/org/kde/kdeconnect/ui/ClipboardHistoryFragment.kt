@@ -12,6 +12,14 @@ import android.widget.TextView
 import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -259,70 +267,144 @@ private fun ClipboardHistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Очистить всю историю?") },
-            text = { Text("Будут удалены все записи, включая закреплённые. Это действие нельзя отменить.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    repository.clearAll()
-                    confirmClear = false
-                    refresh()
-                }) { Text("Очистить") }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
-        )
-    }
-}
-
-@Composable
+            text = { Text("Будут удалены все записи, включая закреплённые. Это дейст@Composable
 private fun ClipboardHistoryCard(
     entry: ClipboardHistoryEntry,
     onCopy: () -> Unit,
     onPin: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val timestamp = SimpleDateFormat("dd.MM.yyyy  HH:mm", Locale.getDefault())
+        .format(Date(entry.timestamp))
+    val isImage = entry.type == ClipboardHistoryRepository.TYPE_IMAGE
+
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (entry.type == ClipboardHistoryRepository.TYPE_IMAGE && !entry.imagePath.isNullOrBlank()) {
-                AndroidView(
-                    factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                    update = { image -> image.setImageURI(android.net.Uri.fromFile(File(entry.imagePath))) },
-                    modifier = Modifier.size(88.dp)
-                )
+            if (isImage) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    val imageFile = entry.imagePath?.let(::File)
+                    if (imageFile?.isFile == true) {
+                        AndroidView(
+                            factory = {
+                                ImageView(it).apply {
+                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                                }
+                            },
+                            update = { image ->
+                                image.setImageURI(android.net.Uri.fromFile(imageFile))
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            "Предпросмотр изображения недоступен",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center).padding(16.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .fillMaxWidth(0.72f)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.82f),
+                                        Color.Black.copy(alpha = 0.56f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            "Изображение",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White
+                        )
+                        Text(
+                            entry.source,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.96f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            timestamp,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
+                }
             } else {
-                Text(
-                    "T",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp).padding(4.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "T",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp).padding(4.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            entry.text.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 4
+                        )
+                        Text(
+                            entry.source,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            timestamp,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    if (entry.type == ClipboardHistoryRepository.TYPE_IMAGE) "Изображение" else entry.text.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 4
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(entry.source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    SimpleDateFormat("dd.MM.yyyy  HH:mm", Locale.getDefault()).format(Date(entry.timestamp)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Button(onClick = onCopy) {
                     Text("Копировать")
                 }
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onPin) {
                         Text(
                             if (entry.pinned) "📌" else "＋",
                             color = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                    }
+                }
+            }
+        }
+    }
+}                color = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onDelete) {
