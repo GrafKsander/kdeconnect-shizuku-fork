@@ -155,6 +155,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         }
 
         if (!isAllowedAddress(address)) {
+            LanDiscoveryDiagnosticLog.record(context, "Rejected incoming TCP connection from non-local address ${address.hostAddress}.", "nonlocal-tcp:${address.hostAddress}", 60_000L)
             Log.i("LanLinkProvider", "Discarding TCP packet from a non-local IP: $address")
             socket.closeSafe()
             return
@@ -177,6 +178,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             return
         }
 
+        LanDiscoveryDiagnosticLog.record(context, "TCP identity received from '${identityPacket.getString("deviceName")}' (${identityPacket.getString("deviceId")}) at ${address.hostAddress}.")
         Log.i("KDE/LanLinkProvider", "identity packet received from a TCP connection from ${identityPacket.getString("deviceName")}")
 
         val targetDeviceId = identityPacket.getStringOrNull("targetDeviceId")
@@ -236,6 +238,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         }
 
         if (!isAllowedAddress(address)) {
+            LanDiscoveryDiagnosticLog.record(context, "Ignored UDP identity datagram from non-local address ${address.hostAddress}.", "nonlocal-udp:${address.hostAddress}", 60_000L)
             Log.i("LanLinkProvider", "Discarding UDP packet from a non-local IP: $address")
             return
         }
@@ -255,6 +258,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
 
         val tcpPort = identityPacket.getInt("tcpPort", MIN_PORT)
         if (tcpPort !in MIN_PORT..MAX_PORT) {
+            LanDiscoveryDiagnosticLog.record(context, "Rejected '${identityPacket.getString("deviceName")}' from ${address.hostAddress}: advertised TCP port $tcpPort is outside $MIN_PORT..$MAX_PORT.")
             Log.e("LanLinkProvider", "TCP port outside of kdeconnect's range")
             return
         }
