@@ -20,6 +20,10 @@ Communication takes place over the local network and uses TLS encryption.
 
 The original KDE Connect text clipboard plugin and its standard protocol are retained. Image clipboard synchronization is an independent plugin and does not replace the standard text clipboard functionality.
 
+### Image clipboard sync with Windows
+
+To synchronize clipboard images with a Windows PC, install [Clipboard Mini Bridge](https://github.com/GrafKsander/clipboard-mini-bridge). It is a lightweight companion app for this Android fork. The standard KDE Connect desktop client does not support this fork's image clipboard extension.
+
 ### About Shizuku
 
 This project is based on an earlier Shizuku-enabled KDE Connect fork. Shizuku support was already present in that base project; it is not a feature originally introduced by this fork.
@@ -44,8 +48,9 @@ Release signing is configured through environment variables in the build and is 
 
 ## Credits
 
-- KDE and the KDE Connect contributors for the original project.
-- Shoukaku39 and the maintainers of the earlier Shizuku-enabled fork on which this project is based.
+- [KDE Connect](https://github.com/KDE/kdeconnect-android) and its contributors for the original Android application.
+- [Batestinha](https://github.com/Batestinha/kdeconnect-android-shizuku) for the Shizuku-enabled base fork.
+- [Shoukaku39](https://github.com/Shoukaku39/kdeconnect-android-shizuku) for the earlier Shizuku clipboard work.
 
 ## License
 
