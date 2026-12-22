@@ -1,61 +1,52 @@
-# KDE Connect Android with Shizuku clipboard sync
+# KDE Connect for Android — Shizuku fork
 
-This unofficial fork is based on KDE Connect Android 1.37.0, including upstream
-master commit `4de397e2`, and builds on Shoukaku39's earlier Shizuku clipboard work.
+KDE Connect lets your phone communicate with other devices over your local network. This unofficial Android fork retains the core KDE Connect functionality and adds clipboard features described below.
 
-## What this fork adds to upstream
+## Features
 
-- Automatic background clipboard sync on Android 10+ through Shizuku. When Android
-  denies the app a background clipboard read, a privileged Shizuku user service
-  reads the clipboard and sends it back to KDE Connect.
-- AIDL interfaces connecting the clipboard monitor service to the app, plus the
-  Shizuku dependencies, provider, permission handling, and startup initialization.
-- Integration with upstream's Kotlin clipboard listener, including propagation of
-  Android's sensitive-clipboard flag so the existing privacy preference still applies.
+The standard KDE Connect features include:
 
-The normal KDE Connect features are retained. The existing READ_LOGS clipboard
-path remains available as a fallback when Shizuku is unavailable or unauthorized;
-the app does not need READ_LOGS permission when the Shizuku service is used.
+- **Shared text clipboard** — copy and paste text between your phone and compatible devices.
+- **Notification sync** — receive Android notifications on connected devices.
+- **File and URL sharing** between devices.
+- **Multimedia remote control** and other KDE Connect integrations.
 
-Compared with the earlier Shizuku fork, this implementation uses a dedicated
-Shizuku user service and AIDL callbacks for privileged clipboard reads.
+Communication takes place over the local network and uses TLS encryption.
 
-## 1.36.0 release
+## What this fork adds
 
-Upstream master `3c2706a1` is merged while preserving the Shizuku clipboard service
-and READ_LOGS fallback. This includes the 1.36.0 release, connection and pairing
-fixes, file-transfer and remote-input improvements, Kotlin migrations, and updated
-build dependencies. The 1.36.0 APK uses the same signing key as 1.35.14 and can
-update that release in place.
+- **Image clipboard synchronization** — a separate plugin for sending and receiving clipboard images with compatible devices. This is an extension; standard KDE Connect clients do not implement this image clipboard plugin.
+- **Local clipboard history** — keeps copied text and images on the Android device, with filters, pinned entries, and configurable history limits and retention.
 
-## Downloads
+The original KDE Connect text clipboard plugin and its standard protocol are retained. Image clipboard synchronization is an independent plugin and does not replace the standard text clipboard functionality.
 
-Version 1.35.14 introduced the release signing key also used by 1.36.0. Android requires uninstalling
-an earlier release signed with the old key before installing this APK. Uninstalling
-clears the app's local settings and pairings; pair your devices again after reinstalling.
-Future releases using the new key can update 1.35.14 normally.
+### About Shizuku
 
-[Download the signed 1.36.0 APK from GitHub](https://github.com/Batestinha/kdeconnect-android-shizuku/releases/tag/v1.36.0-shizuku-clipboard).
-Checksums and build information are included with the release.
+This project is based on an earlier Shizuku-enabled KDE Connect fork. Shizuku support was already present in that base project; it is not a feature originally introduced by this fork.
 
-Earlier builds are also available on [Codeberg](https://codeberg.org/steadying/kdeconnect-android-shizuku/releases).
+## Installation
 
-## Build
+Check the repository's [Releases](https://github.com/GrafKsander/kdeconnect-shizuku-fork/releases) page for available APK builds. You will also need KDE Connect on the device you want to connect to. Image clipboard synchronization requires a peer that supports this fork's image clipboard extension.
 
-With a compatible JDK and Android SDK 37 installed, run:
+## Building
+
+Requirements: JDK 21 and Android SDK 37.
+
+To build and run the standard debug checks:
 
 ```sh
-./gradlew --no-daemon --console=plain assembleDebug assembleRelease lintDebug testDebugUnitTest
+./gradlew --no-daemon --console=plain assembleDebug lintDebug testDebugUnitTest
 ```
 
-The release APK is generated under `build/outputs/apk/release/` and uses
-`org.kde.kdeconnect_tp`. Sign it with the release key introduced for 1.35.14 to keep future updates
-compatible with this release.
+The debug APK is generated under `build/outputs/apk/debug/`.
 
-The debug APK is generated at `build/outputs/apk/debug/kdeconnect-android-debug.apk`.
-It uses `org.kde.kdeconnect_tp.debug` and the repository's existing debug signing key.
+Release signing is configured through environment variables in the build and is intended to be supplied by the maintainer's build environment or CI secrets. Do not commit personal release keystores or passwords.
 
 ## Credits
 
-- KDE for upstream KDE Connect.
-- Shoukaku39 for the original Shizuku-enabled fork.
+- KDE and the KDE Connect contributors for the original project.
+- Shoukaku39 and the maintainers of the earlier Shizuku-enabled fork on which this project is based.
+
+## License
+
+KDE Connect is free software. See [COPYING](COPYING) and the files in [LICENSES](LICENSES) for the applicable license texts.
