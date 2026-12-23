@@ -70,7 +70,7 @@ class BackgroundService : Service() {
 
     private fun registerLinkProviders() {
         linkProviders.add(LanLinkProvider(this))
-        //linkProviders.add(LoopbackLinkProvider(this))
+        //linkProviders.add(org.kde.kdeconnect.backends.loopback.LoopbackLinkProvider(this))
         linkProviders.add(BluetoothLinkProvider(this))
     }
 
@@ -187,7 +187,6 @@ class BackgroundService : Service() {
                 putExtra(MainActivity.EXTRA_DEVICE_ID, connectedDeviceIds[0])
             }
         }
-
         val pi = PendingIntent.getActivity(this, 0, intent, UPDATE_IMMUTABLE_FLAGS)
         val notification = NotificationCompat.Builder(this, NotificationHelper.Channels.PERSISTENT).apply {
             setSmallIcon(R.drawable.ic_notification)
