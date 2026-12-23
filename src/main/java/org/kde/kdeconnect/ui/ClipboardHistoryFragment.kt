@@ -75,6 +75,7 @@ import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryEntry
 import org.kde.kdeconnect.plugins.clipboard.ClipboardHistoryRepository
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
+import org.kde.kdeconnect_tp.R
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import java.io.File
 import java.text.SimpleDateFormat
