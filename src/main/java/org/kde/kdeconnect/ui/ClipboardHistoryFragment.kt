@@ -4,6 +4,8 @@
 package org.kde.kdeconnect.ui
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,14 +98,14 @@ class ClipboardHistoryFragment : Fragment() {
             textSize = 24f
             gravity = android.view.Gravity.CENTER
             minWidth = (48 * resources.displayMetrics.density).toInt()
-            contentDescription = "Дополнительные действия"
+            contentDescription = context.getString(R.string.clipboard_history_more_actions)
             setOnClickListener { anchor ->
                 PopupMenu(requireContext(), anchor).apply {
-                    this.menu.add("Настройки истории").setOnMenuItemClickListener {
+                    this.menu.add(context.getString(R.string.clipboard_history_settings)).setOnMenuItemClickListener {
                         openHistorySettings?.invoke()
                         true
                     }
-                    this.menu.add("Очистить всю историю").setOnMenuItemClickListener {
+                    this.menu.add(context.getString(R.string.clipboard_history_clear_all)).setOnMenuItemClickListener {
                         confirmHistoryClear?.invoke()
                         true
                     }
@@ -134,7 +138,7 @@ class ClipboardHistoryFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        (activity as? MainActivity)?.supportActionBar?.setTitle("История буфера обмена")
+        (activity as? MainActivity)?.supportActionBar?.setTitle(R.string.clipboard_history_title)
         (activity as? MainActivity)?.supportActionBar?.subtitle = null
     }
 
@@ -157,6 +161,7 @@ private fun ClipboardHistoryScreen(
     var entries by remember { mutableStateOf(emptyList<ClipboardHistoryEntry>()) }
     var showSettings by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var includePinnedWhenClearing by remember { mutableStateOf(false) }
 
     fun refresh() {
         val type = when (selectedFilter) {
@@ -172,38 +177,43 @@ private fun ClipboardHistoryScreen(
     SideEffect {
         onRegisterActions(
             { showSettings = true },
-            { confirmClear = true },
+            { includePinnedWhenClearing = false; confirmClear = true },
             primaryColor
         )
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, selectedTab, selectedFilter) {
+    DisposableEffect(repository, lifecycleOwner, selectedTab, selectedFilter) {
+        val listener: () -> Unit = { Handler(Looper.getMainLooper()).post { refresh() } }
+        repository.addChangeListener(listener)
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            repository.removeChangeListener(listener)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = selectedTab, modifier = Modifier.fillMaxWidth()) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Все") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Закреплённые") })
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(stringResource(R.string.clipboard_history_all)) })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(stringResource(R.string.clipboard_history_pinned)) })
         }
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = selectedFilter == "all", onClick = { selectedFilter = "all" }, label = { Text("Все") })
-            FilterChip(selected = selectedFilter == "text", onClick = { selectedFilter = "text" }, label = { Text("Текст") })
-            FilterChip(selected = selectedFilter == "image", onClick = { selectedFilter = "image" }, label = { Text("Изображения") })
+            FilterChip(selected = selectedFilter == "all", onClick = { selectedFilter = "all" }, label = { Text(stringResource(R.string.clipboard_history_all)) })
+            FilterChip(selected = selectedFilter == "text", onClick = { selectedFilter = "text" }, label = { Text(stringResource(R.string.clipboard_history_text)) })
+            FilterChip(selected = selectedFilter == "image", onClick = { selectedFilter = "image" }, label = { Text(stringResource(R.string.clipboard_history_images)) })
         }
 
         if (!repository.isEnabled()) {
             Text(
-                "История отключена. Новые элементы не сохраняются.",
+                stringResource(R.string.clipboard_history_disabled),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
@@ -211,7 +221,7 @@ private fun ClipboardHistoryScreen(
 
         if (entries.isEmpty()) {
             Text(
-                if (selectedTab == 1) "Закреплённых записей пока нет" else "История пока пуста",
+                if (selectedTab == 1) stringResource(R.string.clipboard_history_empty_pinned) else stringResource(R.string.clipboard_history_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(32.dp)
             )
@@ -230,15 +240,15 @@ private fun ClipboardHistoryScreen(
                                     ClipboardListener.instance(context).restoreText(entry.text.orEmpty())
                                 } else {
                                     val imageFile = File(entry.imagePath.orEmpty())
-                                    if (!imageFile.isFile) throw IllegalStateException("History image file is missing")
+                                    if (!imageFile.isFile) throw IllegalStateException(context.getString(R.string.clipboard_history_image_missing))
                                     ClipboardListener.instance(context).restoreImage(
                                         imageFile,
                                         entry.mimeType ?: "image/*"
                                     )
                                 }
-                                Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, R.string.clipboard_history_copied, Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
-                                Toast.makeText(context, "Не удалось восстановить запись", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, R.string.clipboard_history_copy_failed, Toast.LENGTH_SHORT).show()
                             }
                         },
                         onPin = {
@@ -266,16 +276,27 @@ private fun ClipboardHistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Очистить всю историю?") },
-            text = { Text("Будут удалены все записи, включая закреплённые. Это действие нельзя отменить.") },
+            title = { Text(stringResource(R.string.clipboard_history_clear_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.clipboard_history_clear_description))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = includePinnedWhenClearing,
+                            onCheckedChange = { includePinnedWhenClearing = it }
+                        )
+                        Text(stringResource(R.string.clipboard_history_delete_pinned))
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    repository.clearAll()
+                    repository.clearHistory(includePinnedWhenClearing)
                     confirmClear = false
                     refresh()
-                }) { Text("Очистить") }
+                }) { Text(stringResource(R.string.clipboard_history_clear)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
@@ -319,7 +340,7 @@ private fun ClipboardHistoryCard(
                         )
                     } else {
                         Text(
-                            "Предпросмотр изображения недоступен",
+                            stringResource(R.string.clipboard_history_image_preview_unavailable),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center).padding(16.dp)
                         )
@@ -346,7 +367,7 @@ private fun ClipboardHistoryCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            "Изображение",
+                            stringResource(R.string.clipboard_history_image),
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White
                         )
@@ -401,7 +422,7 @@ private fun ClipboardHistoryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(onClick = onCopy) {
-                    Text("Копировать")
+                    Text(stringResource(R.string.clipboard_history_copy))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onPin) {
@@ -411,7 +432,7 @@ private fun ClipboardHistoryCard(
                         )
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.clipboard_history_delete))
                     }
                 }
             }
@@ -431,15 +452,15 @@ private fun ClipboardHistorySettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Настройки истории") },
+        title = { Text(stringResource(R.string.clipboard_history_settings)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Вести историю", modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.clipboard_history_enable), modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Максимум обычных записей", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.clipboard_history_max_entries), style = MaterialTheme.typography.titleSmall)
                 listOf(5, 10, 25, 50, 100).forEach { value ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = limit == value, onClick = { limit = value })
@@ -447,15 +468,15 @@ private fun ClipboardHistorySettingsDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Срок хранения", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.clipboard_history_retention), style = MaterialTheme.typography.titleSmall)
                 listOf(7, 14, 30, 90, 180, 365, 0).forEach { value ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = retention == value, onClick = { retention = value })
-                        Text(if (value == 0) "Неограниченно" else "$value дн.")
+                        Text(if (value == 0) stringResource(R.string.clipboard_history_unlimited) else stringResource(R.string.clipboard_history_days, value))
                     }
                 }
                 Text(
-                    "Закреплённые записи не удаляются по лимиту количества и срока хранения.",
+                    stringResource(R.string.clipboard_history_pinned_exempt),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -467,8 +488,8 @@ private fun ClipboardHistorySettingsDialog(
                 repository.setLimit(limit)
                 repository.setRetentionDays(retention)
                 onSaved()
-            }) { Text("Сохранить") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
