@@ -440,6 +440,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="mpris_stop">Stop the current player</string>
     <string name="copy_url_to_clipboard">Copy URL to clipboard</string>
+    <string name="add_to_home_screen">Add to home screen</string>
     <string name="clipboard_toast">Copied to clipboard</string>
 
     <string name="runcommand_notreachable">Device is not reachable</string>
@@ -548,18 +549,21 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
       <item>Set by Battery Saver</item>
       <item>Light</item>
       <item>Dark</item>
+      <item>Black</item>
     </string-array>
 
     <string-array name="theme_list_v28">
       <item>System Default</item>
       <item>Light</item>
       <item>Dark</item>
+      <item>Black</item>
     </string-array>
 
     <string-array name="theme_list_values" translatable="false">
       <item>default</item>
       <item>light</item>
       <item>dark</item>
+      <item>black</item>
     </string-array>
     <string name="report_bug">Report Bug</string>
     <string name="donate">Donate</string>
@@ -678,4 +682,41 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pref_mpris_volume_control_summary">Control the connected device\'s media volume using this phone\'s hardware buttons</string>
 
     <string name="pref_notification_screen_off_key" translatable="false">pref_notification_screen_off</string>
+
+    <string name="clipboard_history_title">Clipboard history</string>
+    <string name="clipboard_history_more_actions">More actions</string>
+    <string name="clipboard_history_settings">History settings</string>
+    <string name="clipboard_history_clear_all">Clear all history</string>
+    <string name="clipboard_history_all">All</string>
+    <string name="clipboard_history_pinned">Pinned</string>
+    <string name="clipboard_history_text">Text</string>
+    <string name="clipboard_history_images">Images</string>
+    <string name="clipboard_history_disabled">History is disabled. New items will not be saved.</string>
+    <string name="clipboard_history_empty_pinned">There are no pinned entries yet</string>
+    <string name="clipboard_history_empty">History is empty</string>
+    <string name="clipboard_history_image_missing">History image file is missing</string>
+    <string name="clipboard_history_copied">Copied to clipboard</string>
+    <string name="clipboard_history_copy_failed">Could not restore the entry</string>
+    <string name="clipboard_history_clear_title">Clear clipboard history?</string>
+    <string name="clipboard_history_clear_description">Unpinned entries will be deleted. This action cannot be undone.</string>
+    <string name="clipboard_history_delete_pinned">Also delete pinned entries</string>
+    <string name="clipboard_history_clear">Clear</string>
+    <string name="clipboard_history_image_preview_unavailable">Image preview unavailable</string>
+    <string name="clipboard_history_image">Image</string>
+    <string name="clipboard_history_copy">Copy</string>
+    <string name="clipboard_history_delete">Delete</string>
+    <string name="clipboard_history_enable">Keep clipboard history</string>
+    <string name="clipboard_history_max_entries">Maximum unpinned entries</string>
+    <string name="clipboard_history_retention">Retention period</string>
+    <string name="clipboard_history_unlimited">Unlimited</string>
+    <string name="clipboard_history_days">%1$d days</string>
+    <string name="clipboard_history_pinned_exempt">Pinned entries are not removed by the entry limit or retention period.</string>
+
+
+    <string name="clipboard_history_save">Save</string>
+    <string name="clipboard_history_this_device">This device</string>
+
+<string name="unreachable_unpaired_description">Device is not reachable and not paired</string>
+<string name="presenter_show_timer">Show timer</string>
+<string name="presenter_reset_timer">Reset timer</string>
 </resources>

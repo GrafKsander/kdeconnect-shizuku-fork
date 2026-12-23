@@ -425,12 +425,12 @@
     <item>Встановлена зберігачем акумулятора</item>
     <item>Світла</item>
     <item>Темна</item>
-  </string-array>
+  <item>Чорна</item></string-array>
   <string-array name="theme_list_v28">
     <item>Типова для системи</item>
     <item>Світла</item>
     <item>Темна</item>
-  </string-array>
+  <item>Чорна</item></string-array>
   <string name="report_bug">Повідомити про ваду</string>
   <string name="donate">Підтримати фінансово</string>
   <string name="source_code">Початковий код</string>
@@ -503,4 +503,39 @@
   <string name="runcommand_clear_output">Витерти виведене</string>
   <string name="pref_mpris_volume_control_title">Апаратні клавіші гучності</string>
   <string name="pref_mpris_volume_control_summary">Керування гучністю відтворення даних на з\'єднаному пристрої за допомогою апаратних кнопок телефону</string>
+
+    <string name="clipboard_history_title">Історія буфера обміну</string>
+    <string name="clipboard_history_more_actions">Додаткові дії</string>
+    <string name="clipboard_history_settings">Налаштування історії</string>
+    <string name="clipboard_history_clear_all">Очистити всю історію</string>
+    <string name="clipboard_history_all">Усі</string>
+    <string name="clipboard_history_pinned">Закріплені</string>
+    <string name="clipboard_history_text">Текст</string>
+    <string name="clipboard_history_images">Зображення</string>
+    <string name="clipboard_history_disabled">Історію вимкнено. Нові записи не зберігатимуться.</string>
+    <string name="clipboard_history_empty_pinned">Закріплених записів поки немає</string>
+    <string name="clipboard_history_empty">Історія порожня</string>
+    <string name="clipboard_history_image_missing">Файл зображення в історії не знайдено</string>
+    <string name="clipboard_history_copied">Скопійовано до буфера обміну</string>
+    <string name="clipboard_history_copy_failed">Не вдалося відновити запис</string>
+    <string name="clipboard_history_clear_title">Очистити історію буфера обміну?</string>
+    <string name="clipboard_history_clear_description">Буде видалено незакріплені записи. Цю дію не можна скасувати.</string>
+    <string name="clipboard_history_delete_pinned">Також видалити закріплені записи</string>
+    <string name="clipboard_history_clear">Очистити</string>
+    <string name="clipboard_history_image_preview_unavailable">Попередній перегляд зображення недоступний</string>
+    <string name="clipboard_history_image">Зображення</string>
+    <string name="clipboard_history_copy">Копіювати</string>
+    <string name="clipboard_history_delete">Видалити</string>
+    <string name="clipboard_history_enable">Вести історію</string>
+    <string name="clipboard_history_max_entries">Максимум звичайних записів</string>
+    <string name="clipboard_history_retention">Термін зберігання</string>
+    <string name="clipboard_history_unlimited">Необмежено</string>
+    <string name="clipboard_history_days">%1$d дн.</string>
+    <string name="clipboard_history_pinned_exempt">Закріплені записи не видаляються за лімітом кількості та терміну зберігання.</string>
+
+
+    <string name="clipboard_history_save">Зберегти</string>
+    <string name="clipboard_history_this_device">На цьому пристрої</string>
+
+<string name="unreachable_unpaired_description">Немає доступу до пристрою і його не пов\'язано</string><string name="presenter_change_zoom">Змінити масштаб</string><string name="presenter_show_timer">Показати таймер</string><string name="presenter_reset_timer">Скинути таймер</string><string name="presenter_zoom">Масштаб</string><string name="presenter_zoom_in">Збільшити</string><string name="presenter_zoom_out">Зменшити</string><string name="add_to_home_screen">Додати на домашню сторінку</string>  <string name="save_clipboard_diagnostic_log">Експортувати журнал діагностики</string>
 </resources>

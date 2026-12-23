@@ -3,9 +3,9 @@ import com.android.build.api.instrumentation.ClassContext
 import com.android.build.api.instrumentation.ClassData
 import com.android.build.api.instrumentation.InstrumentationParameters
 import com.android.build.api.instrumentation.InstrumentationScope
-import com.github.jk1.license.LicenseReportExtension
 import com.github.jk1.license.render.ReportRenderer
 import com.github.jk1.license.render.TextReportRenderer
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.MethodVisitor
@@ -61,8 +61,8 @@ android {
         applicationId = "org.kde.kdeconnect_shizuku"
         minSdk = 24
         targetSdk = 37
-        versionCode = 13700
-        versionName = "1.37.0"
+        versionCode = 13708
+        versionName = "1.37.8"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {
@@ -354,7 +354,9 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.slf4j.simple) // do not try to use the Android logger backend in tests
     testImplementation(libs.jsonassert)
-    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric) {
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
     testImplementation(libs.androidx.junit)
 
     // For device controls
@@ -363,7 +365,7 @@ dependencies {
 }
 
 licenseReport {
-    configurations = LicenseReportExtension.ALL
+    configurations = arrayOf("releaseRuntimeClasspath", "coreLibraryDesugaring")
     renderers = arrayOf<ReportRenderer>(TextReportRenderer())
 }
 
@@ -384,4 +386,10 @@ tasks.named("generateLicenseReport") {
 
 tasks.named("preBuild") {
     dependsOn("generateLicenseReport")
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        exceptionFormat = TestExceptionFormat.FULL
+    }
 }

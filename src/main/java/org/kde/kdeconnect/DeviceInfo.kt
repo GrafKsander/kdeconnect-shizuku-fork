@@ -7,6 +7,7 @@
 package org.kde.kdeconnect
 
 import android.content.Context
+import android.os.Build
 import android.util.Base64
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
@@ -145,12 +146,18 @@ enum class DeviceType {
         }
 
     fun toShortcutDrawableId() =
-        when (this) {
-            PHONE -> R.drawable.ic_device_phone_shortcut
-            TABLET -> R.drawable.ic_device_tablet_shortcut
-            TV -> R.drawable.ic_device_tv_shortcut
-            LAPTOP -> R.drawable.ic_device_laptop_shortcut
-            else -> R.drawable.ic_device_desktop_shortcut
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            when (this) {
+                PHONE -> R.drawable.ic_device_phone_shortcut
+                TABLET -> R.drawable.ic_device_tablet_shortcut
+                TV -> R.drawable.ic_device_tv_shortcut
+                LAPTOP -> R.drawable.ic_device_laptop_shortcut
+                else -> R.drawable.ic_device_desktop_shortcut
+            }
+        } else {
+            // Adaptive shortcut icon resources are qualified for API 26+.
+            // Keep pinned/dynamic shortcuts working on API 24–25 with the regular vector icons.
+            toDrawableId()
         }
 
     companion object {

@@ -6,6 +6,7 @@
 package org.kde.kdeconnect.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,6 +22,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -134,7 +136,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
         onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _: Preference?, new: Any? ->
             if (new is String) {
+                val wasBlack = ThemeUtil.isBlack
                 applyTheme(new)
+                // Night mode alone doesn't change between Dark and Black, so redraw with the new colors
+                if (wasBlack != ThemeUtil.isBlack) activity?.recreate()
             }
             true
         }
@@ -183,7 +188,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var devicesByIpPref : Preference
 
     val activityLauncherWithNetworkRefresh = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        BackgroundService.instance?.onNetworkChange(null)
+        context?.let { BackgroundService.ForceRefreshConnections(it) }
     }
 
     /** Opens activity to configure device by IP when clicked */
@@ -234,8 +239,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     return@OnPreferenceChangeListener false
                 }
             }
-            // Restarts the BluetoothLinkProvider. The preference is saved before the service handles this.
-            BackgroundService.ForceRefreshConnections(context)
+            isChecked = newValue as Boolean // Save the preference before BluetoothLinkProvider reads it
+            BackgroundService.ForceRefreshConnections(context) // Restarts the BluetoothLinkProvider
             true
         }
     }
@@ -245,7 +250,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setTitle(R.string.settings_export_logs)
         setSummary(R.string.settings_export_logs_text)
         onPreferenceClickListener = Preference.OnPreferenceClickListener {
-            exportLogs.launch(CreateFileParams("text/plain", "kdeconnect-log.txt"))
+            try {
+                exportLogs.launch(CreateFileParams("text/plain", "kdeconnect-log.txt"))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.no_file_browser, Toast.LENGTH_SHORT).show()
+            }
             true
         }
     }
