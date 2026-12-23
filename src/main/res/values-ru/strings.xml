@@ -29,4 +29,8 @@
     <string name="clipboard_history_days">%1$d дн.</string>
     <string name="clipboard_history_pinned_exempt">Закреплённые записи не удаляются по лимиту количества и срока хранения.</string>
 
+
+    <string name="clipboard_history_save">Сохранить</string>
+    <string name="clipboard_history_this_device">На этом устройстве</string>
+
 </resources>
