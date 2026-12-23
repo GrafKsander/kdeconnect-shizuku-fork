@@ -425,12 +425,12 @@
     <item>Встановлена зберігачем акумулятора</item>
     <item>Світла</item>
     <item>Темна</item>
-  </string-array>
+  <item>Чорна</item></string-array>
   <string-array name="theme_list_v28">
     <item>Типова для системи</item>
     <item>Світла</item>
     <item>Темна</item>
-  </string-array>
+  <item>Чорна</item></string-array>
   <string name="report_bug">Повідомити про ваду</string>
   <string name="donate">Підтримати фінансово</string>
   <string name="source_code">Початковий код</string>
@@ -537,4 +537,4 @@
     <string name="clipboard_history_save">Зберегти</string>
     <string name="clipboard_history_this_device">На цьому пристрої</string>
 
-</resources>
+<string name="unreachable_unpaired_description">Немає доступу до пристрою і його не пов\'язано</string><string name="presenter_change_zoom">Змінити масштаб</string><string name="presenter_show_timer">Показати таймер</string><string name="presenter_reset_timer">Скинути таймер</string><string name="presenter_zoom">Масштаб</string><string name="presenter_zoom_in">Збільшити</string><string name="presenter_zoom_out">Зменшити</string><string name="add_to_home_screen">Додати на домашню сторінку</string></resources>
