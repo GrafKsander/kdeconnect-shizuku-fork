@@ -52,7 +52,7 @@ object PluginFactory {
 
     fun pluginsForCapabilities(incoming: Set<String>, outgoing: Set<String>): Set<String> {
         if (incoming.isEmpty() || outgoing.isEmpty()) {
-            return availablePlugins // Assume all are supported when capabilities are unavailable
+            return availablePlugins // Assume all are supported
         }
 
         fun hasCommonCapabilities(info: PluginInfo): Boolean =
