@@ -66,7 +66,8 @@ fun AboutScreen(
     onSourceCodeClicked: () -> Unit,
     onLicensesClicked: () -> Unit,
     onAboutKdeClicked: () -> Unit,
-    onWebsiteClicked: () -> Unit
+    onWebsiteClicked: () -> Unit,
+    onExportDiagnosticLog: () -> Unit
 ) {
     val bottomPadding = safeDrawingBottomPadding()
 
@@ -95,7 +96,8 @@ fun AboutScreen(
                 onSourceCodeClicked = onSourceCodeClicked,
                 onLicensesClicked = onLicensesClicked,
                 onAboutKdeClicked = onAboutKdeClicked,
-                onWebsiteClicked = onWebsiteClicked
+                onWebsiteClicked = onWebsiteClicked,
+                onExportDiagnosticLog = onExportDiagnosticLog
             )
         }
 
@@ -178,7 +180,8 @@ private fun ActionButtons(
     onSourceCodeClicked: () -> Unit,
     onLicensesClicked: () -> Unit,
     onAboutKdeClicked: () -> Unit,
-    onWebsiteClicked: () -> Unit
+    onWebsiteClicked: () -> Unit,
+    onExportDiagnosticLog: () -> Unit
 ) {
     val buttons = remember(aboutData) {
         val list = mutableListOf<@Composable () -> Unit>()
@@ -233,6 +236,13 @@ private fun ActionButtons(
                     onClick = onWebsiteClicked
                 )
             }
+        }
+        list.add {
+            ActionIconTextButton(
+                textRes = R.string.save_clipboard_diagnostic_log,
+                iconRes = R.drawable.ic_baseline_bug_report_24,
+                onClick = onExportDiagnosticLog
+            )
         }
         list
     }
@@ -356,7 +366,8 @@ private fun AboutScreenPreview() {
                 onSourceCodeClicked = {},
                 onLicensesClicked = {},
                 onAboutKdeClicked = {},
-                onWebsiteClicked = {}
+                onWebsiteClicked = {},
+                onExportDiagnosticLog = {}
             )
         }
     }

@@ -33,4 +33,5 @@
     <string name="clipboard_history_save">Сохранить</string>
     <string name="clipboard_history_this_device">На этом устройстве</string>
 
-<string name="unreachable_unpaired_description">Устройство недоступно и не сопряжено</string><string name="presenter_change_zoom">Изменить масштаб</string><string name="presenter_show_timer">Показать таймер</string><string name="presenter_reset_timer">Сбросить таймер</string><string name="presenter_zoom">Масштаб</string><string name="presenter_zoom_in">Увеличить</string><string name="presenter_zoom_out">Уменьшить</string><string name="add_to_home_screen">Добавить на главный экран</string></resources>
+<string name="unreachable_unpaired_description">Устройство недоступно и не сопряжено</string><string name="presenter_change_zoom">Изменить масштаб</string><string name="presenter_show_timer">Показать таймер</string><string name="presenter_reset_timer">Сбросить таймер</string><string name="presenter_zoom">Масштаб</string><string name="presenter_zoom_in">Увеличить</string><string name="presenter_zoom_out">Уменьшить</string><string name="add_to_home_screen">Добавить на главный экран</string>  <string name="save_clipboard_diagnostic_log">Экспортировать журнал диагностики</string>
+</resources>
