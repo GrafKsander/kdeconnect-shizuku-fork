@@ -91,6 +91,8 @@ class ClipboardPluginTest {
         }
 
         every { clipboardListener.updateTimestamp } returns 0L // Existing timestamp is invalid
+        // This test covers packet dispatch; avoid invoking the real listener and its SQLite history side effect.
+        every { clipboardListener.setText(content, "Test device") } answers { }
 
         Assert.assertTrue(clipboardPlugin.onPacketReceived(packet))
 
