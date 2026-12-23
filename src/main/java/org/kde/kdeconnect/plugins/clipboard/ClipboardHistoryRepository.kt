@@ -12,6 +12,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArraySet
 
 data class ClipboardHistoryEntry(
     val id: String,
@@ -30,6 +31,17 @@ class ClipboardHistoryRepository private constructor(context: Context) :
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val imageDirectory = File(appContext.filesDir, "clipboard-history/images")
+    private val changeListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    fun addChangeListener(listener: () -> Unit) { changeListeners.add(listener) }
+
+    fun removeChangeListener(listener: () -> Unit) { changeListeners.remove(listener) }
+
+    private fun notifyChanged() {
+        changeListeners.forEach { listener ->
+            try { listener() } catch (_: Exception) { }
+        }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -91,6 +103,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
                 writableDatabase.insert(TABLE, null, values)
                 prune(writableDatabase)
             }
+            notifyChanged()
         } catch (_: Exception) {
             // History storage must never interfere with clipboard synchronization.
         }
@@ -141,7 +154,7 @@ class ClipboardHistoryRepository private constructor(context: Context) :
         } catch (_: Exception) {
             // Keep a committed file if pruning fails; the writableDatabase still references it.
         }
-        if (!committed) storedFile.delete()
+        if (!committed) storedFile.delete() else notifyChanged()
     }
 
     fun getEntries(pinnedOnly: Boolean, typeFilter: String): List<ClipboardHistoryEntry> {
@@ -173,25 +186,38 @@ class ClipboardHistoryRepository private constructor(context: Context) :
     }
 
     fun setPinned(id: String, pinned: Boolean) {
-        synchronized(lock) {
-            writableDatabase.update(TABLE, ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id))
+        val changed = synchronized(lock) {
+            val count = writableDatabase.update(TABLE, ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id))
             prune(writableDatabase)
+            count > 0
         }
+        if (changed) notifyChanged()
     }
 
     fun delete(id: String) {
-        synchronized(lock) {
+        val changed = synchronized(lock) {
             val image = imagePathFor(id)
-            if (writableDatabase.delete(TABLE, "id = ?", arrayOf(id)) > 0) image?.let(::File)?.delete()
+            val deleted = writableDatabase.delete(TABLE, "id = ?", arrayOf(id)) > 0
+            if (deleted) image?.let(::File)?.delete()
+            deleted
         }
+        if (changed) notifyChanged()
     }
 
-    fun clearAll() {
+    /** Clears unpinned entries by default; pinned entries are removed only when requested. */
+    fun clearHistory(includePinned: Boolean = false) {
         synchronized(lock) {
-            writableDatabase.delete(TABLE, null, null)
-            imageDirectory.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+            if (includePinned) {
+                writableDatabase.delete(TABLE, null, null)
+                imageDirectory.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+            } else {
+                deleteMatching(writableDatabase, "pinned = 0", emptyArray())
+            }
         }
+        notifyChanged()
     }
+
+    fun clearAll() = clearHistory(includePinned = true)
 
     private fun imagePathFor(id: String): String? {
         writableDatabase.query(TABLE, arrayOf("image_path"), "id = ?", arrayOf(id), null, null, null).use {
