@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -170,57 +171,28 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             true
         }
 
-        // Decide which menu entry should be selected at start
-        var savedDevice: String?
-        var savedMenuEntry: Int
-        when {
-            intent.hasExtra(FLAG_FORCE_OVERVIEW) -> {
-                Log.i(TAG, "Requested to start main overview")
-                savedDevice = null
-                savedMenuEntry = MENU_ENTRY_ADD_DEVICE
-            }
-
-            intent.hasExtra(EXTRA_DEVICE_ID) -> {
-                Log.i(TAG, "Loading selected device from parameter")
-                savedDevice = intent.getStringExtra(EXTRA_DEVICE_ID)
-                savedMenuEntry = MENU_ENTRY_DEVICE_UNKNOWN
-                // If pairStatus is not empty, then the user has accepted/reject the pairing from the notification
-                val pairStatus = intent.getStringExtra(PAIR_REQUEST_STATUS)
-                if (pairStatus != null) {
-                    Log.i(TAG, "Pair status is $pairStatus")
-                    savedDevice = onPairResultFromNotification(savedDevice, pairStatus)
-                    if (savedDevice == null) {
-                        savedMenuEntry = MENU_ENTRY_ADD_DEVICE
-                    }
-                }
-            }
-
-            savedInstanceState != null -> {
-                Log.i(TAG, "Loading selected device from saved activity state")
-                savedDevice = savedInstanceState.getString(STATE_SELECTED_DEVICE)
-                savedMenuEntry = savedInstanceState.getInt(STATE_SELECTED_MENU_ENTRY, MENU_ENTRY_ADD_DEVICE)
-            }
-
-            else -> {
-                Log.i(TAG, "Loading selected device from persistent storage")
-                savedDevice = preferences.getString(STATE_SELECTED_DEVICE, null)
-                savedMenuEntry = if (savedDevice != null) MENU_ENTRY_DEVICE_UNKNOWN else MENU_ENTRY_ADD_DEVICE
-            }
-        }
-        mCurrentMenuEntry = savedMenuEntry
-        mCurrentDevice = savedDevice
-        mNavigationView.setCheckedItem(savedMenuEntry)
-
-        //FragmentManager will restore whatever fragment was there
+        // Saved state takes precedence: notification intents must not re-apply pairing actions
+        // when the activity is recreated (for example after rotation or process death).
         if (savedInstanceState != null) {
-            val frag = supportFragmentManager.findFragmentById(R.id.container)
-            if (frag !is DeviceFragment || frag.deviceId == savedDevice) return
+            Log.i(TAG, "Loading selected screen from saved activity state")
+            mCurrentDevice = savedInstanceState.getString(STATE_SELECTED_DEVICE)
+            mCurrentMenuEntry = savedInstanceState.getInt(STATE_SELECTED_MENU_ENTRY, MENU_ENTRY_ADD_DEVICE)
+            mNavigationView.setCheckedItem(mCurrentMenuEntry)
+        } else if (!showScreenFromIntent(intent)) {
+            Log.i(TAG, "Loading selected device from persistent storage")
+            onDeviceSelected(preferences.getString(STATE_SELECTED_DEVICE, null))
         }
 
-        // Activate the chosen fragment and select the entry in the menu
-        if (savedMenuEntry >= MENU_ENTRY_DEVICE_FIRST_ID && savedDevice != null) {
-            onDeviceSelected(savedDevice)
-        } else {
+        // FragmentManager restores the existing fragment together with savedInstanceState.
+        if (savedInstanceState != null) {
+            val fragment = supportFragmentManager.findFragmentById(R.id.container)
+            if (fragment !is DeviceFragment || fragment.deviceId == mCurrentDevice) return
+        }
+
+        // Recreate the selected screen only if the restored fragment does not match the saved state.
+        if (mCurrentMenuEntry >= MENU_ENTRY_DEVICE_FIRST_ID && mCurrentDevice != null) {
+            onDeviceSelected(mCurrentDevice)
+        } else if (savedInstanceState != null) {
             when (mCurrentMenuEntry) {
                 MENU_ENTRY_SETTINGS -> setContentFragment(SettingsFragment())
                 MENU_ENTRY_HISTORY -> setContentFragment(ClipboardHistoryFragment())
@@ -256,8 +228,38 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         PreferenceManager.getDefaultSharedPreferences(this).unregisterOnSharedPreferenceChangeListener(this)
     }
 
-    private fun onPairResultFromNotification(deviceId: String?, pairStatus: String): String? {
-        assert(deviceId != null)
+    // MainActivity is singleTop, so intents delivered while it is already open arrive here.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        showScreenFromIntent(intent)
+    }
+
+    /**
+     * Shows the screen requested by an intent and applies its pairing action at most once.
+     * Intents relaunched from Recents are ignored because they may contain an already-handled action.
+     */
+    private fun showScreenFromIntent(intent: Intent): Boolean {
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return false
+        }
+        if (intent.hasExtra(FLAG_FORCE_OVERVIEW)) {
+            Log.i(TAG, "Requested to start main overview")
+            onDeviceSelected(null)
+            return true
+        }
+        val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return false
+        Log.i(TAG, "Loading selected device from parameter")
+        val pairStatus = intent.getStringExtra(PAIR_REQUEST_STATUS)
+        if (pairStatus == null) {
+            onDeviceSelected(deviceId)
+        } else {
+            Log.i(TAG, "Pair status is $pairStatus")
+            onDeviceSelected(onPairResultFromNotification(deviceId, pairStatus))
+        }
+        return true
+    }
+
+    private fun onPairResultFromNotification(deviceId: String, pairStatus: String): String? {
         if (pairStatus != PAIRING_PENDING) {
             val device = KdeConnect.getInstance().getDevice(deviceId)
             if (device == null) {
