@@ -311,6 +311,9 @@ private fun ClipboardHistoryCard(
     val timestamp = SimpleDateFormat("dd.MM.yyyy  HH:mm", Locale.getDefault())
         .format(Date(entry.timestamp))
     val isImage = entry.type == ClipboardHistoryRepository.TYPE_IMAGE
+    val sourceLabel = if (entry.source == ClipboardHistoryRepository.LOCAL_SOURCE ||
+        entry.source == ClipboardHistoryRepository.LEGACY_LOCAL_SOURCE
+    ) stringResource(R.string.clipboard_history_this_device) else entry.source
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -372,7 +375,7 @@ private fun ClipboardHistoryCard(
                             color = Color.White
                         )
                         Text(
-                            entry.source,
+                            sourceLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.96f),
                             maxLines = 2,
@@ -403,7 +406,7 @@ private fun ClipboardHistoryCard(
                             maxLines = 4
                         )
                         Text(
-                            entry.source,
+                            sourceLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
