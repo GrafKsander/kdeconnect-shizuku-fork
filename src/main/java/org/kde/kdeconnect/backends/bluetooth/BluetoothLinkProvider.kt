@@ -74,7 +74,12 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
         }
     }
 
+    @Synchronized
     override fun onStart() {
+        if (clientRunnable != null || serverRunnable != null) {
+            return // Already started
+        }
+
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
         if (!preferences.getBoolean(SettingsFragment.KEY_BLUETOOTH_ENABLED, false)) {
             return
@@ -93,19 +98,23 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
         ThreadHelper.runOnNewThread(serverRunnable!!)
     }
 
+    @Synchronized
     override fun onNetworkChange(network: Network?) {
         Log.i("BluetoothLinkProvider", "onNetworkChange called")
         onStop()
         onStart()
     }
 
+    @Synchronized
     override fun onStop() {
-        if (bluetoothAdapter == null || clientRunnable == null || serverRunnable == null) {
+        if (clientRunnable == null && serverRunnable == null) {
             return
         }
         Log.i("BluetoothLinkProvider", "onStop called")
-        clientRunnable!!.stopProcessing()
-        serverRunnable!!.stopProcessing()
+        clientRunnable?.stopProcessing()
+        serverRunnable?.stopProcessing()
+        clientRunnable = null
+        serverRunnable = null
     }
 
     override val name: String = "BluetoothLinkProvider"
@@ -140,15 +149,19 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
     }
 
     private inner class ServerRunnable : Runnable {
+        @Volatile
         private var continueProcessing = true
         private var serverSocket: BluetoothServerSocket? = null
+
+        // Synchronized with the socket being stored in run()
+        @Synchronized
         fun stopProcessing() {
             continueProcessing = false
             serverSocket?.closeSafe()
         }
 
         override fun run() {
-            serverSocket = try {
+            val socket = try {
                 bluetoothAdapter!!.listenUsingRfcommWithServiceRecord("KDE Connect", SERVICE_UUID)
             } catch (e: IOException) {
                 Log.e("KDEConnect", "Exception", e)
@@ -162,13 +175,26 @@ class BluetoothLinkProvider(private val context: Context) : BaseLinkProvider() {
 
                 return
             }
+            synchronized(this) {
+                if (!continueProcessing) {
+                    socket.closeSafe()
+                    return
+                }
+                serverSocket = socket
+            }
             try {
                 while (continueProcessing) {
-                    val socket = serverSocket!!.accept()
-                    connect(socket)
+                    val clientSocket = socket.accept()
+                    try {
+                        connect(clientSocket)
+                    } catch (e: Exception) {
+                        // connect() already logged and cleaned up, keep accepting other peers.
+                    }
                 }
             } catch (e: Exception) {
                 Log.d("BTLinkProvider/Server", "Bluetooth Server error", e)
+            } finally {
+                socket.closeSafe()
             }
         }
 
