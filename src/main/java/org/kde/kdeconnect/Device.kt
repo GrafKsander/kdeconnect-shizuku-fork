@@ -78,6 +78,10 @@ class Device : PacketReceiver {
      */
     val isReachableFlow: StateFlow<Boolean> = _isReachableFlow.asStateFlow()
 
+    /** Observable device name so open screens can follow remote renames. */
+    private val _nameFlow = MutableStateFlow(deviceInfo.name)
+    val nameFlow: StateFlow<String> = _nameFlow.asStateFlow()
+
     /**
      * Plugins that have matching capabilities.
      */
@@ -264,6 +268,7 @@ class Device : PacketReceiver {
         notificationId = SystemClock.elapsedRealtime().toInt()
 
         val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
             // PendingIntent matching ignores extras, so scope each action to this device.
             action = "org.kde.kdeconnect.PAIRING_PENDING.$deviceId"
             putExtra(MainActivity.EXTRA_DEVICE_ID, deviceId)
@@ -278,11 +283,13 @@ class Device : PacketReceiver {
         )
 
         val acceptIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
             action = "org.kde.kdeconnect.PAIRING_ACCEPTED.$deviceId"
             putExtra(MainActivity.EXTRA_DEVICE_ID, deviceId)
             putExtra(MainActivity.PAIR_REQUEST_STATUS, MainActivity.PAIRING_ACCEPTED)
         }
         val rejectIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
             action = "org.kde.kdeconnect.PAIRING_REJECTED.$deviceId"
             putExtra(MainActivity.EXTRA_DEVICE_ID, deviceId)
             putExtra(MainActivity.PAIR_REQUEST_STATUS, MainActivity.PAIRING_REJECTED)
@@ -408,6 +415,7 @@ class Device : PacketReceiver {
         if (deviceInfo.name != newDeviceInfo.name || deviceInfo.type != newDeviceInfo.type || deviceInfo.protocolVersion != newDeviceInfo.protocolVersion) {
             hasChanges = true
             deviceInfo.name = newDeviceInfo.name
+            _nameFlow.value = newDeviceInfo.name
             deviceInfo.type = newDeviceInfo.type
             deviceInfo.protocolVersion = newDeviceInfo.protocolVersion
             if (isPaired) {
