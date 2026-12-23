@@ -488,7 +488,7 @@ private fun ClipboardHistorySettingsDialog(
                 repository.setLimit(limit)
                 repository.setRetentionDays(retention)
                 onSaved()
-            }) { Text(stringResource(R.string.save)) }
+            }) { Text(stringResource(R.string.clipboard_history_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
