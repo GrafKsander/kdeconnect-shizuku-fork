@@ -113,7 +113,7 @@ class ClipboardHistoryFragment : Fragment() {
             }
         }
         historyActionsView = actionView
-        menu.add("Дополнительные действия").apply {
+        menu.add(getString(R.string.clipboard_history_more_actions)).apply {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setActionView(actionView)
         }
