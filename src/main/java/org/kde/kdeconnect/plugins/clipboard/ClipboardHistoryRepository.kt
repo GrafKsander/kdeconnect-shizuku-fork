@@ -282,7 +282,8 @@ class ClipboardHistoryRepository private constructor(context: Context) :
     companion object {
         const val TYPE_TEXT = "text"
         const val TYPE_IMAGE = "image"
-        const val LOCAL_SOURCE = "На этом устройстве"
+        const val LOCAL_SOURCE = "This device"
+        const val LEGACY_LOCAL_SOURCE = "На этом устройстве"
         private const val DATABASE_NAME = "clipboard-history.db"
         private const val DATABASE_VERSION = 1
         private const val TABLE = "entries"
