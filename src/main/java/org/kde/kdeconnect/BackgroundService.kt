@@ -74,7 +74,7 @@ class BackgroundService : Service() {
         linkProviders.add(BluetoothLinkProvider(this))
     }
 
-    fun onNetworkChange(network: Network?) {
+    private fun onNetworkChange(network: Network?) {
         if (!initialized) {
             Log.d(TAG, "ignoring onNetworkChange called before the service is initialized")
             return
