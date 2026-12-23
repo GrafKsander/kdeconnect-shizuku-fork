@@ -188,7 +188,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private lateinit var devicesByIpPref : Preference
 
     val activityLauncherWithNetworkRefresh = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        BackgroundService.instance?.onNetworkChange(null)
+        context?.let { BackgroundService.ForceRefreshConnections(it) }
     }
 
     /** Opens activity to configure device by IP when clicked */
@@ -239,8 +239,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     return@OnPreferenceChangeListener false
                 }
             }
-            // Restarts the BluetoothLinkProvider. The preference is saved before the service handles this.
-            BackgroundService.ForceRefreshConnections(context)
+            isChecked = newValue as Boolean // Save the preference before BluetoothLinkProvider reads it
+            BackgroundService.ForceRefreshConnections(context) // Restarts the BluetoothLinkProvider
             true
         }
     }
